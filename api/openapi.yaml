@@ -158,6 +158,23 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "501":
+          description: |
+            The deployment has no durable store, so nothing can be recorded —
+            a read-only host such as Vercel, where the filesystem outside
+            `/tmp` is not writable and `/tmp` is per-instance. Returned before
+            the signature is even checked. Unlike `503`, retrying will not
+            help: the receiver needs a database, not another attempt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                storage_unavailable:
+                  value:
+                    error:
+                      code: storage_unavailable
+                      message: This deployment has no durable store, so events cannot be recorded.
         "503":
           description: |
             The event was valid and authentic but could not be stored. The
@@ -293,6 +310,7 @@ components:
                 - invalid_signature
                 - payload_too_large
                 - unsupported_media_type
+                - storage_unavailable
                 - storage_failure
             message:
               type: string

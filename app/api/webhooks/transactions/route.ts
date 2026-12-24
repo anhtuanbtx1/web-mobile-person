@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { transactionEventSchema, toFieldErrors, type FieldError } from "@/lib/webhook/schema";
 import { verifySignature } from "@/lib/webhook/signature";
 import { appendEvent } from "@/lib/webhook/store";
+import { HAS_WRITABLE_STORE } from "@/lib/wallet/runtime";
 
 // Node runtime: the signature check needs node:crypto's timingSafeEqual, and
 // the store writes to the filesystem.
@@ -15,7 +16,8 @@ type ErrorCode =
   | "invalid_payload"
   | "invalid_signature"
   | "payload_too_large"
-  | "unsupported_media_type";
+  | "unsupported_media_type"
+  | "storage_unavailable";
 
 function fail(
   status: number,
@@ -27,6 +29,18 @@ function fail(
 }
 
 export async function POST(request: Request) {
+  // Checked first, before the signature: on a read-only deployment there is
+  // nothing to store, so accepting the delivery would be a lie and a sender
+  // would never learn its events were dropped. 501 (not 503) because
+  // retrying will not help — this needs a durable store, not patience.
+  if (!HAS_WRITABLE_STORE) {
+    return fail(
+      501,
+      "storage_unavailable",
+      "This deployment has no durable store, so events cannot be recorded. Run the receiver where a database or writable volume is available.",
+    );
+  }
+
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().includes("application/json")) {
     return fail(

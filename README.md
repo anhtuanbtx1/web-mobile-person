@@ -155,6 +155,48 @@ command. [lib/wallet/summary.ts](lib/wallet/summary.ts) owns the derivation:
 `export const dynamic = "force-dynamic"` on the page: an event delivered a
 second ago has to appear on the next refresh.
 
+## Deploying to Vercel
+
+Import the repo at [vercel.com/new](https://vercel.com/new). Next.js is
+detected automatically — no `vercel.json`, no build-command overrides, and
+**no environment variables required**.
+
+### What changes in production, and why
+
+Vercel runs Node functions on a read-only filesystem with a writable `/tmp`,
+and [per Vercel's own docs](https://vercel.com/guides/how-can-i-use-files-in-serverless-functions)
+"files in `/tmp` belong to a single function instance — other instances can't
+read them, and they don't persist after the instance stops." The JSONL log
+therefore cannot work there: writes fail, and anything that did get written
+would be invisible to the next request.
+
+Rather than deploy something quietly broken, the app detects this
+([lib/wallet/runtime.ts](lib/wallet/runtime.ts)) and changes two behaviours:
+
+| | Local | Vercel |
+| --- | --- | --- |
+| `POST /api/webhooks/transactions` | records the event | **501** `storage_unavailable`, before the signature is even checked |
+| Dashboard | real events, empty state when the log is empty | the bundled sample, behind a visible "Dữ liệu minh họa" notice |
+
+`501` rather than `503` on purpose: retrying will not help, and a sender needs
+to know that immediately. The dashboard says it is showing sample figures
+instead of passing them off as received data.
+
+The sample is defined as **offsets from today**
+([lib/wallet/demo-transactions.mjs](lib/wallet/demo-transactions.mjs)), not as
+fixed timestamps, so the deployed demo keeps a "Hôm nay" group indefinitely
+instead of ageing into a stale snapshot. It is also the same data the local
+seed script posts, so the two environments agree.
+
+### Making the webhook work in production
+
+Everything that touches storage is behind `appendEvent` / `readEvents` in
+[lib/webhook/store.ts](lib/webhook/store.ts). Point those at Postgres or Redis,
+flip `HAS_WRITABLE_STORE` to `true`, and set `WEBHOOK_SIGNING_SECRET` in the
+Vercel project — nothing else has to change. Idempotency should become a
+`UNIQUE` constraint on the event id at that point; the in-memory id set is a
+single-process shortcut and will not hold across instances.
+
 ## Known deviations
 
 - **Sentence case for buttons and headings**, against Vercel's Web Interface

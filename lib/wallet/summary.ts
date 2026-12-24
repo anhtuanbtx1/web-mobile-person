@@ -1,5 +1,7 @@
 import { readEvents, type StoredEvent } from "@/lib/webhook/store";
 import type { CATEGORIES } from "@/lib/webhook/schema";
+import { demoTransactions } from "@/lib/wallet/demo-transactions.mjs";
+import { HAS_WRITABLE_STORE } from "@/lib/wallet/runtime";
 
 type CategoryKey = (typeof CATEGORIES)[number];
 
@@ -83,6 +85,8 @@ export type DashboardGroup = {
 
 export type Dashboard = {
   isEmpty: boolean;
+  /** True when the figures come from the bundled sample, not received events. */
+  isDemo: boolean;
   balance: number;
   /** Net movement within the current month — the change in balance. */
   monthDelta: number;
@@ -92,8 +96,23 @@ export type Dashboard = {
   groups: DashboardGroup[];
 };
 
+/** Wraps the bundled sample in the same envelope a real delivery would have. */
+function demoEvents(now: Date): StoredEvent[] {
+  return demoTransactions(now).map((data, i) => ({
+    id: `demo_${String(i).padStart(3, "0")}`,
+    type: "transaction.created" as const,
+    created_at: data.occurred_at,
+    received_at: data.occurred_at,
+    data: data as StoredEvent["data"],
+  }));
+}
+
 export async function getDashboard(now = new Date()): Promise<Dashboard> {
-  const events = await readEvents();
+  // Where nothing can be written, an empty state would be permanent and the
+  // screen would never show what it is for. Fall back to the sample and say
+  // so in the UI rather than passing it off as received data.
+  const isDemo = !HAS_WRITABLE_STORE;
+  const events = isDemo ? demoEvents(now) : await readEvents();
 
   const today = dayFmt.format(now);
   const yesterday = dayFmt.format(new Date(now.getTime() - 86_400_000));
@@ -157,6 +176,7 @@ export async function getDashboard(now = new Date()): Promise<Dashboard> {
 
   return {
     isEmpty: events.length === 0,
+    isDemo,
     balance,
     monthDelta,
     // vi-VN returns "Tháng 12" capitalised; every use here is mid-sentence.

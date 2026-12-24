@@ -41,6 +41,15 @@ export default async function Home() {
           <>
             {/* The hero is the number itself — no card, no gradient, no mock
                 plastic. A đồng balance is long enough to carry the page. */}
+            {/* Says plainly that these are sample figures. A viewer must not
+                have to guess whether a number is real. */}
+            {d.isDemo && (
+              <p className="mt-4 rounded-control bg-primary-soft px-3 py-2 text-caption text-primary">
+                Dữ liệu minh họa. Bản deploy này không có nơi lưu bền, nên
+                webhook tạm tắt — chạy ở máy để nhận sự kiện thật.
+              </p>
+            )}
+
             <section className="pt-6 pb-2">
               <h2 className="text-footnote text-muted">Số dư khả dụng</h2>
               {/* Proportional figures: at 34px, tabular digits open gaps that

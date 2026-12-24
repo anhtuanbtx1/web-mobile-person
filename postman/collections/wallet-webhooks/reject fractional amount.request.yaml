@@ -1,0 +1,37 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/api/webhooks/transactions'
+order: 5000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id": "{{event_id}}",
+      "type": "transaction.created",
+      "created_at": "{{now_iso}}",
+      "data": {
+        "transaction_id": "{{transaction_id}}",
+        "direction": "debit",
+        "amount": 85000.5,
+        "currency": "VND",
+        "category": "an_uong",
+        "occurred_at": "{{now_iso}}"
+      }
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // The trap this catches: a sender ported from a Stripe-style API sends
+      // minor units. VND has no minor unit, so the receiver must reject
+      // rather than round — a silent round is a wrong balance.
+      pm.test("400 Bad Request", () => pm.response.to.have.status(400));
+
+      pm.test("points at the offending field", () => {
+        const err = pm.response.json().error;
+        pm.expect(err.code).to.equal("invalid_payload");
+        pm.expect(err.details.map((d) => d.field)).to.include("data.amount");
+      });

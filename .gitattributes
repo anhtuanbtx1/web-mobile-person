@@ -1,0 +1,9 @@
+# Normalize to LF in the repository regardless of the committing platform,
+# so a Windows checkout doesn't show every file as modified.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary

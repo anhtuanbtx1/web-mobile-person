@@ -1,0 +1,33 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/api/webhooks/transactions'
+order: 6000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id": "{{event_id}}",
+      "type": "transaction.updated",
+      "created_at": "{{now_iso}}",
+      "data": {
+        "transaction_id": "{{transaction_id}}",
+        "direction": "debit",
+        "amount": 85000,
+        "currency": "VND",
+        "occurred_at": "{{now_iso}}"
+      }
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // Rejecting beats accepting-and-ignoring: a 2xx would tell the sender
+      // the event was handled when nothing in this service reads it.
+      pm.test("400 Bad Request", () => pm.response.to.have.status(400));
+
+      pm.test("rejects rather than silently ignores", () => {
+        pm.expect(pm.response.json().error.code).to.equal("invalid_payload");
+      });

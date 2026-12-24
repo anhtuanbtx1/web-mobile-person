@@ -1,0 +1,50 @@
+$kind: http-request
+name: 'replay the same event id (idempotency)'
+method: POST
+url: '{{base_url}}/api/webhooks/transactions'
+order: 3000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id": "{{last_event_id}}",
+      "type": "transaction.created",
+      "created_at": "{{now_iso}}",
+      "data": {
+        "transaction_id": "{{transaction_id}}",
+        "direction": "debit",
+        "amount": 85000,
+        "currency": "VND",
+        "category": "an_uong",
+        "description": "Highlands Coffee",
+        "occurred_at": "{{now_iso}}"
+      }
+    }
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      // Runs after the collection script. Guards against being executed on
+      // its own, where last_event_id would still be empty.
+      if (!pm.collectionVariables.get("last_event_id")) {
+        throw new Error("Run 'receive expense event' first — it captures last_event_id.");
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("202, not an error", () => pm.response.to.have.status(202));
+
+      pm.test("reported as a duplicate", () => {
+        const body = pm.response.json();
+        pm.expect(body.received).to.equal(true);
+        pm.expect(body.duplicate).to.equal(true);
+      });
+
+      // A retrying sender must be able to stop on this response. Anything
+      // other than 2xx would make it retry forever.
+      pm.test("safe for a sender to treat as success", () => {
+        pm.expect(pm.response.code).to.be.within(200, 299);
+      });

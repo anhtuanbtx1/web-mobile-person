@@ -1,0 +1,370 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   1. PRIMITIVES — the raw ramp. Nothing in the app references these directly.
+   Cool neutral (hue 250) so surfaces read as "screen" rather than "paper".
+   Single accent hue (183, teal) — rebrand the whole app by moving this one hue.
+   ========================================================================== */
+@theme {
+  --color-neutral-0: oklch(1 0 0);
+  --color-neutral-50: oklch(0.985 0.002 250);
+  --color-neutral-100: oklch(0.968 0.004 250);
+  --color-neutral-200: oklch(0.928 0.006 250);
+  --color-neutral-300: oklch(0.872 0.008 250);
+  --color-neutral-400: oklch(0.715 0.012 250);
+  --color-neutral-500: oklch(0.59 0.014 250);
+  --color-neutral-600: oklch(0.49 0.015 250);
+  --color-neutral-700: oklch(0.385 0.014 250);
+  --color-neutral-800: oklch(0.285 0.013 250);
+  --color-neutral-900: oklch(0.215 0.011 250);
+  --color-neutral-950: oklch(0.168 0.009 250);
+  --color-neutral-1000: oklch(0.128 0.008 250);
+
+  --color-accent-300: oklch(0.82 0.075 183);
+  --color-accent-400: oklch(0.73 0.1 183);
+  --color-accent-500: oklch(0.63 0.11 183);
+  --color-accent-600: oklch(0.51 0.096 183);
+  --color-accent-700: oklch(0.43 0.082 183);
+
+  /* The light-mode status hues sit low on purpose: these are used as *text*
+     on a near-white tint, where anything lighter fails 4.5:1. */
+  --color-red-400: oklch(0.72 0.17 25);
+  --color-red-700: oklch(0.51 0.2 25);
+  --color-green-400: oklch(0.78 0.15 155);
+  --color-green-700: oklch(0.48 0.12 155);
+  --color-amber-400: oklch(0.82 0.15 80);
+  --color-amber-700: oklch(0.51 0.12 68);
+
+  /* Type scale. Base 16px; tracking tightens as size grows so headings
+     keep even color instead of looking loose. */
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-caption--letter-spacing: 0.005em;
+  --text-footnote: 0.8125rem;
+  --text-footnote--line-height: 1.125rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-callout: 1.0625rem;
+  --text-callout--line-height: 1.5rem;
+  --text-title-3: 1.25rem;
+  --text-title-3--line-height: 1.625rem;
+  --text-title-3--letter-spacing: -0.01em;
+  --text-title-2: 1.5rem;
+  --text-title-2--line-height: 1.875rem;
+  --text-title-2--letter-spacing: -0.017em;
+  --text-title-1: 1.75rem;
+  --text-title-1--line-height: 2.125rem;
+  --text-title-1--letter-spacing: -0.022em;
+  --text-display: 2.125rem;
+  --text-display--line-height: 2.5rem;
+  --text-display--letter-spacing: -0.028em;
+
+  /* Radius is hierarchy, not decoration: the bigger the surface, the softer. */
+  --radius-control: 0.625rem;
+  --radius-card: 1rem;
+  --radius-sheet: 1.5rem;
+
+  /* Motion. Short and flat — this base only animates in response to a tap. */
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-spring: cubic-bezier(0.34, 1.26, 0.64, 1);
+
+  --font-sans: var(--font-inter), ui-sans-serif, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* The app never grows past phone width. On a desktop viewport it centres
+     instead of stretching — a 1440px-wide tab bar is nobody's design. */
+  --container-app: 32rem;
+
+  /* Single source of truth for the tab bar: the bar sets its own height from
+     this, and Screen reserves exactly the same amount. */
+  --spacing-tabbar: 3.75rem;
+}
+
+/* ==========================================================================
+   2. SEMANTIC LAYER — what components actually reference.
+   Every pairing below meets 4.5:1 for body text in both themes.
+   ========================================================================== */
+:root {
+  --ui-background: var(--color-neutral-100);
+  --ui-surface: var(--color-neutral-0);
+  --ui-surface-sunken: var(--color-neutral-100);
+  --ui-foreground: var(--color-neutral-900);
+  --ui-muted: var(--color-neutral-600);
+  --ui-border: var(--color-neutral-200);
+  /* Carries control boundaries (inputs, switch track), so it owes 3:1
+     against the surface — a hairline grey would fail WCAG 1.4.11. Set against
+     the *background*, not the card, since controls sit on both. */
+  --ui-border-strong: oklch(0.64 0.015 250);
+  --ui-primary: var(--color-accent-600);
+  --ui-primary-hover: var(--color-accent-700);
+  --ui-on-primary: var(--color-neutral-0);
+  --ui-primary-soft: oklch(0.51 0.096 183 / 0.1);
+  --ui-danger: var(--color-red-700);
+  --ui-on-danger: var(--color-neutral-0);
+  --ui-success: var(--color-green-700);
+  --ui-warning: var(--color-amber-700);
+  --ui-ring: var(--color-accent-600);
+  --ui-scrim: oklch(0.215 0.011 250 / 0.45);
+  --ui-pressed: oklch(0.215 0.011 250 / 0.06);
+
+  --ui-shadow-raised: 0 1px 2px oklch(0.215 0.011 250 / 0.06),
+    0 1px 3px oklch(0.215 0.011 250 / 0.05);
+
+  /* Categorical chart series. Fixed order — a series keeps its hue when the
+     set is filtered, and slot 5+ folds into "Khác" rather than inventing a
+     colour. Verified with the dataviz validator against this surface:
+     worst adjacent pair ΔE 15.9 (deutan), all ≥3:1. Do not hand-tune. */
+  --ui-cat-1: #0ba39a;
+  --ui-cat-2: #c2410c;
+  --ui-cat-3: #7c3aed;
+  --ui-cat-4: #db2777;
+  /* The "Khác" bucket. Near-zero chroma on purpose: it reads as a remainder
+     rather than competing with the four real series, and it is the only slot
+     exempt from the categorical chroma floor. */
+  --ui-cat-other: var(--color-neutral-500);
+}
+
+.dark {
+  --ui-background: var(--color-neutral-1000);
+  --ui-surface: var(--color-neutral-950);
+  --ui-surface-sunken: var(--color-neutral-1000);
+  --ui-foreground: var(--color-neutral-50);
+  --ui-muted: var(--color-neutral-400);
+  --ui-border: oklch(1 0 0 / 0.1);
+  --ui-border-strong: oklch(1 0 0 / 0.18);
+  /* Deliberately not the lightest teal: the switch thumb is white, and it
+     needs 3:1 against whatever the "on" track is. */
+  --ui-primary: var(--color-accent-500);
+  --ui-primary-hover: var(--color-accent-400);
+  --ui-on-primary: var(--color-neutral-1000);
+  /* Tracks --ui-primary: tinting with a lighter teal would lift the fill
+     until primary text on it dropped under 4.5:1. */
+  --ui-primary-soft: oklch(0.63 0.11 183 / 0.16);
+  --ui-danger: var(--color-red-400);
+  --ui-on-danger: var(--color-neutral-1000);
+  --ui-success: var(--color-green-400);
+  --ui-warning: var(--color-amber-400);
+  --ui-ring: var(--color-accent-400);
+  --ui-scrim: oklch(0.128 0.008 250 / 0.65);
+  --ui-pressed: oklch(1 0 0 / 0.08);
+
+  /* Dark surfaces separate by lightness, not by shadow. */
+  --ui-shadow-raised: none;
+
+  /* Re-stepped for the dark surface, not flipped from the light set: the
+     light hues fall outside the dark lightness band (L 0.48–0.67).
+     Validated worst adjacent pair ΔE 12.3 (protan), all ≥3:1. */
+  --ui-cat-1: #17a192;
+  --ui-cat-2: #d16e0d;
+  --ui-cat-3: #9074e9;
+  --ui-cat-4: #d4599b;
+  --ui-cat-other: var(--color-neutral-400);
+}
+
+/* Expose the semantic layer as Tailwind utilities: bg-surface, text-muted… */
+@theme inline {
+  --color-background: var(--ui-background);
+  --color-surface: var(--ui-surface);
+  --color-surface-sunken: var(--ui-surface-sunken);
+  --color-foreground: var(--ui-foreground);
+  --color-muted: var(--ui-muted);
+  --color-border: var(--ui-border);
+  --color-border-strong: var(--ui-border-strong);
+  --color-primary: var(--ui-primary);
+  --color-primary-hover: var(--ui-primary-hover);
+  --color-on-primary: var(--ui-on-primary);
+  --color-primary-soft: var(--ui-primary-soft);
+  --color-danger: var(--ui-danger);
+  --color-on-danger: var(--ui-on-danger);
+  --color-success: var(--ui-success);
+  --color-warning: var(--ui-warning);
+  --color-ring: var(--ui-ring);
+  --color-scrim: var(--ui-scrim);
+  --color-pressed: var(--ui-pressed);
+  /* Shadows must live in a theme block; declaring them in :root alone makes
+     shadow-raised compile to nothing. */
+  --shadow-raised: var(--ui-shadow-raised);
+  --color-cat-1: var(--ui-cat-1);
+  --color-cat-2: var(--ui-cat-2);
+  --color-cat-3: var(--ui-cat-3);
+  --color-cat-4: var(--ui-cat-4);
+  --color-cat-other: var(--ui-cat-other);
+}
+
+/* ==========================================================================
+   3. BASE — the mobile-web correctness floor. Every rule here exists because
+   a phone browser gets it wrong by default.
+   ========================================================================== */
+@layer base {
+  html {
+    /* Safari bumps font size on rotate unless this is pinned. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    /* Tells the UA to render form controls + scrollbars for the active theme. */
+    color-scheme: light;
+    scroll-behavior: smooth;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    -webkit-font-smoothing: antialiased;
+    /* Kills the 300ms double-tap-zoom delay on every tap. */
+    touch-action: manipulation;
+    /* We draw our own press states; the grey flash fights them. */
+    -webkit-tap-highlight-color: transparent;
+    /* A mobile layout should never scroll sideways. */
+    overflow-x: hidden;
+  }
+
+  /* Keep pull-to-refresh on touch, kill rubber-banding on trackpads. */
+  @media (pointer: fine) {
+    html {
+      overscroll-behavior-y: none;
+    }
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  /* iOS zooms the viewport when a focused input is under 16px. Non-negotiable. */
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+
+  /* Anchored headings must clear the sticky app bar — sized for the tallest
+     variant (large title) plus the top safe-area inset. */
+  :where(h1, h2, h3, h4, h5, h6)[id] {
+    scroll-margin-top: calc(7rem + env(safe-area-inset-top, 0px));
+  }
+
+  ::selection {
+    background-color: var(--color-primary-soft);
+  }
+
+  /* Bottom sheet. Motion answers the tap that opened it, so it stays —
+     but only as transform/opacity, and only for 240ms. */
+  dialog.sheet {
+    translate: 0 100%;
+    transition:
+      translate 240ms var(--ease-out-quart),
+      overlay 240ms allow-discrete,
+      display 240ms allow-discrete;
+  }
+  dialog.sheet[open] {
+    translate: 0 0;
+  }
+  @starting-style {
+    dialog.sheet[open] {
+      translate: 0 100%;
+    }
+  }
+
+  dialog.sheet::backdrop {
+    opacity: 0;
+    transition:
+      opacity 240ms var(--ease-out-quart),
+      overlay 240ms allow-discrete,
+      display 240ms allow-discrete;
+  }
+  dialog.sheet[open]::backdrop {
+    opacity: 1;
+  }
+  @starting-style {
+    dialog.sheet[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    dialog.sheet,
+    dialog.sheet[open] {
+      translate: 0 0;
+    }
+  }
+}
+
+/* ==========================================================================
+   4. UTILITIES — safe areas and touch targets, as first-class tokens.
+   ========================================================================== */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+/* Bars only: adds the landscape notch inset on top of their own padding.
+   Resolves to 0 in portrait, which is correct for an element that already
+   has px-* of its own. */
+@utility px-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Content gutter. Never combine with px-*: this already carries the base
+   inset, and max() keeps it correct when a notch rotates into view. */
+@utility px-gutter {
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}
+@utility mb-safe {
+  margin-bottom: env(safe-area-inset-bottom, 0px);
+}
+@utility h-safe-top {
+  height: env(safe-area-inset-top, 0px);
+}
+
+/* Guarantees a 44px hit area without forcing the visual box to 44px. */
+@utility touch-target {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 50% 50% 50% 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    translate: -50% -50%;
+  }
+}
+
+/* Horizontal scrollers that snap and hide their bar. */
+@utility scroll-row {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  & > * {
+    scroll-snap-align: start;
+    flex: none;
+  }
+}

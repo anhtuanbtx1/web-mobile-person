@@ -1,0 +1,9 @@
+name: Local
+values:
+  - key: webhook_signing_secret
+    value: ''
+    enabled: false
+    type: secret
+    description: >-
+      Must equal WEBHOOK_SIGNING_SECRET in the server's .env.local. Left empty
+      on purpose — fill it in locally and never commit the value.

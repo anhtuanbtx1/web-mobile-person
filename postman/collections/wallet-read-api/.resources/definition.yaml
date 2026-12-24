@@ -4,14 +4,18 @@ description: |-
   Read-only endpoints the wallet UI loads from. Full contract in
   api/openapi.yaml.
 
-  No auth: these are public read endpoints in this build. Add a scheme here
-  when the data stops being a bundled sample.
+  This service owns no data; it normalizes the management-portal wallet
+  dashboard. Amounts are whole đồng — VND has no minor unit.
 
-  Amounts are whole đồng — VND has no minor unit, so do not divide by 100.
+  `net` is income minus expense for the period, NOT a wallet balance: the
+  source exposes no opening figure.
 variables:
   - key: base_url
     value: 'http://localhost:3000'
-    description: Receiver origin.
+    description: This service's origin.
   - key: next_cursor
     value: ''
-    description: Captured from the first page so the paging request can reuse it.
+    description: Captured from the first page so paging can be proven.
+  - key: category_id
+    value: ''
+    description: Captured from the summary so cross-endpoint agreement is checked.

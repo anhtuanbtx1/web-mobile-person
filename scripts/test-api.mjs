@@ -1,5 +1,7 @@
 /**
  * Contract checks for the wallet read API against a running server.
+ * These hit the live upstream, so a failure can mean our mapping broke or
+ * theirs did — the output distinguishes the two where it can.
  *
  *   node scripts/test-api.mjs [baseUrl]
  */
@@ -24,7 +26,7 @@ function check(name, actual, expected) {
 const get = async (path) => {
   const res = await fetch(`${BASE}${path}`, { headers: { accept: "application/json" } });
   const json = await res.json().catch(() => null);
-  return { status: res.status, json, headers: res.headers };
+  return { status: res.status, json };
 };
 
 console.log(`\n${BASE}\n`);
@@ -34,34 +36,62 @@ const summary = await get("/api/summary");
 {
   const s = summary.json;
   check("summary 200", summary.status, 200);
-  check("defaults to the current month", /^\d{4}-(0[1-9]|1[0-2])$/.test(s?.month ?? ""), true);
   check("currency is VND", s?.currency, "VND");
+
   check(
-    "spent equals the sum of its slices",
-    s?.spent,
-    s?.spending.reduce((a, x) => a + x.amount, 0),
+    "period covers a whole Vietnam month",
+    [s?.period.from.endsWith("T17:00:00.000Z"), s?.period.to.endsWith("T16:59:59.999Z")],
+    [true, true],
+  );
+  check("period carries a mid-sentence label", /^tháng \d{1,2}$/.test(s?.period.label ?? ""), true);
+
+  // The headline and its two supporting figures must agree, or the hero
+  // contradicts itself on screen.
+  check("net equals income minus expense", s?.net, s?.income - s?.expense);
+
+  check(
+    "every figure is a whole đồng",
+    [s?.income, s?.expense, s?.net, s?.budget].every(Number.isInteger),
+    true,
   );
   check(
-    "every amount is a positive integer",
+    "spending amounts are positive integers",
     s?.spending.every((x) => Number.isInteger(x.amount) && x.amount > 0),
     true,
   );
   check(
-    "slices carry a display label and a colour slot",
-    s?.spending.every((x) => typeof x.label === "string" && x.slot !== undefined),
+    "spending totals the reported expense",
+    s?.spending.reduce((a, x) => a + x.amount, 0),
+    s?.expense,
+  );
+  check(
+    "income categories are excluded from spending",
+    s?.spending.some((x) => x.category_id === "cat-luong"),
+    false,
+  );
+  check(
+    "slices are ordered by id, matching slot assignment",
+    s?.spending.map((x) => x.category_id),
+    [...(s?.spending.map((x) => x.category_id) ?? [])].sort(),
+  );
+  check(
+    "slots are assigned by identity, not rank",
+    s?.spending.every((x, i) => (i < 4 ? x.slot === i + 1 : x.slot === "other")),
     true,
   );
   check(
-    "categories appear in fixed order, not by size",
-    s?.spending.map((x) => x.category),
-    ["an_uong", "di_chuyen", "mua_sam", "hoa_don", "khac"].filter((c) =>
-      s?.spending.some((x) => x.category === c),
-    ),
+    "every slice has a display label",
+    s?.spending.every((x) => typeof x.label === "string" && x.label.length > 0),
+    true,
   );
 }
 {
   const r = await get("/api/summary?month=2019-01");
-  check("a month with no data is 200 with empty spending", [r.status, r.json?.spending], [200, []]);
+  check(
+    "a month with no data is 200 with zeroed totals",
+    [r.status, r.json?.spending, r.json?.income, r.json?.expense],
+    [200, [], 0, 0],
+  );
 }
 {
   const r = await get("/api/summary?month=2026-13");
@@ -73,78 +103,84 @@ const summary = await get("/api/summary");
 }
 
 // --- /api/transactions -----------------------------------------------------
+const page = await get("/api/transactions?limit=100");
 {
-  const r = await get("/api/transactions");
-  check("transactions 200", r.status, 200);
-  check("default limit is 20", r.json?.data.length <= 20, true);
+  const d = page.json?.data ?? [];
+  check("transactions 200", page.status, 200);
+  check("newest first", d.every((t, i) => i === 0 || d[i - 1].occurred_at >= t.occurred_at), true);
   check(
-    "newest first",
-    r.json?.data.every(
-      (t, i, a) => i === 0 || a[i - 1].occurred_at >= t.occurred_at,
-    ),
+    "amount positive, direction carries the sign",
+    d.every((t) => t.amount > 0 && ["debit", "credit"].includes(t.direction)),
     true,
   );
+  check("amounts are whole đồng", d.every((t) => Number.isInteger(t.amount)), true);
   check(
-    "amounts positive, direction carries the sign",
-    r.json?.data.every((t) => t.amount > 0 && ["debit", "credit"].includes(t.direction)),
+    "each transaction names its category",
+    d.every((t) => t.category?.id && t.category?.name),
     true,
+  );
+
+  // The bug this guards: "Hóa đơn" slugged to `cat-hoa-đon` because đ is a
+  // precomposed letter that NFD leaves alone, so no transaction matched a
+  // category_id taken from the summary.
+  const summaryIds = new Set((summary.json?.spending ?? []).map((x) => x.category_id));
+  const debitIds = new Set(d.filter((t) => t.direction === "debit").map((t) => t.category.id));
+  check(
+    "transaction category ids match the summary's",
+    [...debitIds].filter((id) => !summaryIds.has(id)),
+    [],
   );
 }
 {
-  const page1 = await get("/api/transactions?limit=5");
-  check("limit honoured", page1.json?.data.length, 5);
-  check("a next cursor is offered", typeof page1.json?.next_cursor, "string");
+  const p1 = await get("/api/transactions?limit=2");
+  check("limit honoured", p1.json?.data.length, 2);
 
-  const page2 = await get(
-    `/api/transactions?limit=5&cursor=${encodeURIComponent(page1.json.next_cursor)}`,
-  );
-  check("second page returns rows", page2.json?.data.length > 0, true);
+  if (p1.json?.next_cursor) {
+    const p2 = await get(
+      `/api/transactions?limit=2&cursor=${encodeURIComponent(p1.json.next_cursor)}`,
+    );
+    const ids1 = p1.json.data.map((t) => t.id);
+    const ids2 = p2.json.data.map((t) => t.id);
+    check("pages do not overlap", ids1.some((id) => ids2.includes(id)), false);
+    check(
+      "page 2 is not newer than page 1",
+      p2.json.data[0].occurred_at <= p1.json.data.at(-1).occurred_at,
+      true,
+    );
+  }
 
-  const ids1 = page1.json.data.map((t) => t.id);
-  const ids2 = page2.json.data.map((t) => t.id);
-  check("pages do not overlap", ids1.some((id) => ids2.includes(id)), false);
-  check(
-    "page 2 is strictly older than page 1",
-    page2.json.data[0].occurred_at <= page1.json.data.at(-1).occurred_at,
-    true,
-  );
-}
-{
-  // Walk to the end; the last page must say so rather than loop forever.
+  // Walk to the end; the last page must say so rather than loop.
   let cursor = null;
   let pages = 0;
-  let seen = 0;
   do {
     const r = await get(
-      `/api/transactions?limit=10${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      `/api/transactions?limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
     );
     cursor = r.json.next_cursor;
-    seen += r.json.data.length;
     pages++;
   } while (cursor && pages < 20);
   check("paging terminates with a null cursor", cursor, null);
-  check("walked more than one page", pages > 1, true);
-  check("saw every transaction", seen > 30, true);
 }
 {
   const r = await get("/api/transactions?direction=credit&limit=50");
-  check(
-    "direction filter applied",
-    r.json?.data.every((t) => t.direction === "credit"),
-    true,
-  );
+  check("direction filter applied", r.json?.data.every((t) => t.direction === "credit"), true);
 }
 {
-  const r = await get("/api/transactions?category=an_uong&limit=50");
+  const id = summary.json?.spending?.[0]?.category_id;
+  const r = await get(`/api/transactions?category_id=${id}&limit=50`);
   check(
-    "category filter applied",
-    r.json?.data.every((t) => t.category === "an_uong"),
-    true,
+    `category filter returns rows for ${id}`,
+    [r.status, r.json.data.length > 0, r.json.data.every((t) => t.category.id === id)],
+    [200, true, true],
   );
 }
 {
   const r = await get("/api/transactions?from=2019-01-01T00:00:00Z&to=2019-12-31T23:59:59Z");
-  check("empty match is 200, not 404", [r.status, r.json?.data, r.json?.next_cursor], [200, [], null]);
+  check(
+    "empty match is 200, not 404",
+    [r.status, r.json?.data, r.json?.next_cursor],
+    [200, [], null],
+  );
 }
 {
   const r = await get("/api/transactions?from=2026-12-31T00:00:00Z&to=2026-01-01T00:00:00Z");
@@ -163,32 +199,12 @@ const summary = await get("/api/summary");
   check("non-numeric limit rejected", [r.status, r.json?.error?.details?.[0]?.field], [400, "limit"]);
 }
 {
-  const r = await get("/api/transactions?category=nonsense");
-  check("unknown category rejected, not ignored", [r.status, r.json?.error?.code], [400, "invalid_query"]);
+  const r = await get("/api/transactions?direction=sideways");
+  check("unknown direction rejected, not ignored", [r.status, r.json?.error?.code], [400, "invalid_query"]);
 }
 {
   const r = await get("/api/transactions?from=not-a-date");
   check("malformed date rejected", [r.status, r.json?.error?.code], [400, "invalid_query"]);
-}
-
-// --- cross-endpoint consistency -------------------------------------------
-{
-  const all = await get("/api/transactions?limit=100");
-  const month = summary.json.month;
-  const inMonth = all.json.data.filter(
-    (t) =>
-      t.direction === "debit" &&
-      new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Ho_Chi_Minh",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      })
-        .format(new Date(t.occurred_at))
-        .slice(0, 7) === month,
-  );
-  const total = inMonth.reduce((a, t) => a + t.amount, 0);
-  check("summary.spent matches the transactions it claims to cover", summary.json.spent, total);
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

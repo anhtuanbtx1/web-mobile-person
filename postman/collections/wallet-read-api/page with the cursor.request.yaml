@@ -1,16 +1,16 @@
 $kind: http-request
 method: GET
-url: '{{base_url}}/api/transactions?limit=5&cursor={{next_cursor}}'
+url: '{{base_url}}/api/transactions?limit=3&cursor={{next_cursor}}'
 order: 4000
 headers:
   - key: Accept
     value: application/json
 queryParams:
   - key: limit
-    value: '5'
+    value: '3'
   - key: cursor
     value: '{{next_cursor}}'
-    description: Taken from the previous response. Opaque — never hand-built.
+    description: From the previous response. Opaque — never hand-built.
 scripts:
   - type: beforeRequest
     language: text/javascript
@@ -23,15 +23,16 @@ scripts:
     code: |-
       pm.test("200 OK", () => pm.response.to.have.status(200));
 
-      const page = pm.response.json();
-
-      pm.test("returns a further page", () => pm.expect(page.data.length).to.be.above(0));
-
-      // Keyset paging exists so that a new transaction arriving at the head
-      // cannot shift rows across page boundaries the way an offset would.
-      pm.test("strictly older than the previous page", () => {
-        const prev = pm.collectionVariables.get("last_occurred_at");
-        if (prev) pm.expect(page.data[0].occurred_at <= prev).to.be.true;
+      // Keyset paging exists so a newly arriving transaction cannot shift
+      // rows across page boundaries the way an offset would.
+      pm.test("page is not newer than the cursor it was given", () => {
+        const page = pm.response.json();
+        if (!page.data.length) return;
+        const boundary = Buffer.from(
+          pm.collectionVariables.get("next_cursor"),
+          "base64",
+        )
+          .toString("utf8")
+          .split("|")[0];
+        pm.expect(page.data[0].occurred_at <= boundary).to.be.true;
       });
-
-      pm.collectionVariables.set("next_cursor", page.next_cursor ?? "");

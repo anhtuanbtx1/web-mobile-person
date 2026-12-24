@@ -3,7 +3,11 @@ import type { z } from "zod";
 
 export type FieldError = { field: string; message: string };
 
-export type ErrorCode = "invalid_query" | "not_found" | "internal_error";
+export type ErrorCode =
+  | "invalid_query"
+  | "not_found"
+  | "upstream_unavailable"
+  | "internal_error";
 
 /** One error shape across every endpoint, so a client parses failures once. */
 export function fail(

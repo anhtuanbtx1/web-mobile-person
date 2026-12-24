@@ -92,58 +92,69 @@ You do not need to repeat any of these in a screen.
 
 ## Read API
 
-The UI loads everything over HTTP — nothing reads storage directly from a
-component. The contract is [api/openapi.yaml](api/openapi.yaml); the runnable
+The UI loads everything over HTTP — no component reads a data source
+directly. The contract is [api/openapi.yaml](api/openapi.yaml); the runnable
 version is `postman/collections/wallet-read-api/`.
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /api/summary?month=YYYY-MM` | Balance, month delta, budget, spending by category. `month` defaults to the current Vietnam month. |
-| `GET /api/transactions?limit=&cursor=&direction=&category=&from=&to=` | One page of transactions, newest first. |
+| `GET /api/summary?month=YYYY-MM` | Income, expense, net, budget, spending by category. Defaults to the current Vietnam month. |
+| `GET /api/transactions?limit=&cursor=&direction=&category_id=&from=&to=` | One page of transactions, newest first. |
 
 ```bash
 npm run dev
-npm run test:api        # 32 contract checks
-
+npm run test:api        # 34 contract checks against the live source
 postman collection run "postman/collections/wallet-read-api"
 ```
 
-Three things a client has to get right:
+### Where the data comes from
 
-- **Amounts are whole đồng.** VND has an ISO 4217 exponent of 0, so `85000` is
-  85.000 ₫ — do not divide by 100. `amount` is always positive; `direction`
-  carries the sign.
-- **Bucket by Vietnam time.** Day and month boundaries are `Asia/Ho_Chi_Minh`.
-  A purchase at 23:30 on the 31st belongs to that month even though its
-  `occurred_at` is the 1st in UTC. Re-bucketing by UTC date would disagree
-  with `/api/summary`.
-- **Cursors are opaque.** Pass `next_cursor` back verbatim; never build one.
-  Paging is keyset, not offset, so a transaction arriving at the head of the
-  list cannot make a later page skip or repeat rows.
+This service owns no data. It proxies the management-portal wallet dashboard
+and normalizes it; [lib/data/upstream-source.ts](lib/data/upstream-source.ts)
+is the only module that knows the upstream's shape. Override the endpoint
+with `WALLET_API_URL`, and the budget with `MONTHLY_BUDGET`.
 
-An empty result is `200` with `data: []`, not `404` — "no transactions in
-January" is an answer, and a client needs to render it as one.
+It is proxied rather than called from the browser because the upstream sends
+no `Access-Control-Allow-Origin`, so a direct fetch from our origin is
+blocked. Proxying also keeps our contract stable if theirs moves.
+
+### Three things that are not obvious
+
+- **`net` is not a balance.** It is `income − expense` for the period. The
+  source exposes no opening figure, so an all-time balance cannot be derived
+  — which is why the hero reads "Chênh lệch tháng 12", not "Số dư".
+- **`occurred_at` has day precision.** The source stores a date, so the time
+  is always midnight UTC. Rendering a clock time from it would be invented
+  precision, and the UI deliberately shows none.
+- **The upstream ignores the date range for its transaction list.** It
+  honours `dateFrom`/`dateTo` for totals and categories, but
+  `recentTransactions` always returns the most recent rows regardless
+  (verified against the live service). The adapter re-applies the range so
+  the list cannot contradict the summary beside it.
+
+### Category colours
+
+The source supplies a `categoryColor` per category. Those are **not** used:
+`#4CAF50` measures 2.78:1 and `#FF9800` 2.16:1 against a white card, below
+the 3:1 a chart mark owes its surface. Slots come from this project's
+CVD-validated palette instead, assigned by sorted `category_id` so that a
+month where one category overtakes another does not repaint both.
 
 ## Layers
 
 ```
-app/page.tsx          client component; fetch, skeleton, error, retry
-lib/api/use-wallet.ts both endpoints in parallel, with abort on unmount
-lib/api/client.ts     typed fetch wrapper; relative URLs, so no base-URL env
-app/api/*/route.ts    query validation, then delegate
-lib/data/summary.ts   aggregation — the only place the maths lives
-lib/data/demo-source.ts  TransactionSource implementation (bundled sample)
-lib/data/types.ts     TransactionSource port
+app/page.tsx              client component; fetch, skeleton, error, retry
+lib/api/use-wallet.ts     both endpoints in parallel, abort on unmount
+lib/api/client.ts         typed fetch wrapper; relative URLs, no base-URL env
+app/api/*/route.ts        query validation, then delegate
+lib/data/upstream-source.ts  the only module that knows the upstream shape
+lib/data/period.ts        Vietnam month boundaries
+lib/data/types.ts         WalletSource port
 ```
 
-`TransactionSource` is the seam. Swapping the bundled sample for Postgres or a
-remote backend means writing one adapter and changing the single line that
-constructs `source` — routes, aggregation, and UI are untouched.
-
-The sample is defined as **offsets from today**
-([lib/wallet/demo-transactions.mjs](lib/wallet/demo-transactions.mjs)) rather
-than fixed timestamps, so a deployed demo keeps a "Hôm nay" group instead of
-ageing into an obviously stale snapshot.
+`WalletSource` is the seam. Pointing at a database instead means writing one
+adapter and changing the line that constructs `source` — routes and UI are
+untouched.
 
 ## Deploying to Vercel
 

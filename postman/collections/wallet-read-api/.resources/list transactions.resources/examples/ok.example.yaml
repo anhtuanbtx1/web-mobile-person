@@ -3,7 +3,7 @@ name: 200 First page
 order: 1000
 request:
   method: GET
-  url: 'http://localhost:3000/api/transactions?limit=5'
+  url: 'http://localhost:3000/api/transactions?limit=3'
 response:
   statusCode: 200
   statusText: OK
@@ -16,24 +16,15 @@ response:
       {
         "data": [
           {
-            "id": "txn_035",
+            "id": "txn-1796696971834",
             "direction": "debit",
-            "amount": 65000,
+            "amount": 1000000,
             "currency": "VND",
-            "category": "an_uong",
-            "description": "Cơm tấm",
-            "occurred_at": "2026-12-24T05:10:00.000Z"
-          },
-          {
-            "id": "txn_007",
-            "direction": "credit",
-            "amount": 18000000,
-            "currency": "VND",
-            "category": "thu_nhap",
-            "description": "Lương tháng này",
-            "counterparty": "FPT Software",
-            "occurred_at": "2026-12-02T10:00:00.000Z"
+            "category": { "id": "cat-hoa-don", "name": "Hóa đơn" },
+            "description": "Đám cưới Huy 27/12",
+            "occurred_at": "2026-12-08T00:00:00.000Z",
+            "status": "Hoàn thành"
           }
         ],
-        "next_cursor": "MjAyNi0xMi0wMlQxMDowMDowMC4wMDBafHR4bl8wMDc"
+        "next_cursor": "MjAyNi0xMi0wOFQwMDowMDowMC4wMDBafHR4bi0xNzk2Njk2OTcxODM0"
       }

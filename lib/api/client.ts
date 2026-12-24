@@ -1,8 +1,7 @@
-import type { Summary } from "@/lib/data/summary";
-import type { ListResult } from "@/lib/data/types";
+import type { ListResult, Summary } from "@/lib/data/types";
 
 /**
- * Typed wrapper over the read API. Relative URLs on purpose — the browser
+ * Typed wrapper over our read API. Relative URLs on purpose — the browser
  * resolves them against the current origin, so no base-URL env var is needed
  * and preview deployments work unchanged.
  */
@@ -23,7 +22,8 @@ async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
 
   if (!res.ok) {
     // Surface the server's own message where it sent one — it names the
-    // offending field, which a generic "request failed" would throw away.
+    // offending field or the failing dependency, which a generic "request
+    // failed" would throw away.
     const body = await res.json().catch(() => null);
     throw new ApiError(
       res.status,

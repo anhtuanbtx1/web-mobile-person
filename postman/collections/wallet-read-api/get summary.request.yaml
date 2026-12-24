@@ -14,25 +14,38 @@ scripts:
 
       const s = pm.response.json();
 
-      pm.test("defaults to the current month", () => {
-        pm.expect(s.month).to.match(/^\d{4}-(0[1-9]|1[0-2])$/);
+      pm.test("period is a whole Vietnam month", () => {
+        pm.expect(s.period.from).to.match(/T17:00:00\.000Z$/);
+        pm.expect(s.period.to).to.match(/T16:59:59\.999Z$/);
       });
 
-      // The headline figure and the chart must not disagree — a mismatch
-      // here is the bug a user would actually notice.
-      pm.test("spent equals the sum of its slices", () => {
+      // The hero shows net with income and expense beside it; if these
+      // disagree the screen contradicts itself.
+      pm.test("net equals income minus expense", () => {
+        pm.expect(s.net).to.equal(s.income - s.expense);
+      });
+
+      pm.test("spending sums to the reported expense", () => {
         const total = s.spending.reduce((a, x) => a + x.amount, 0);
-        pm.expect(s.spent).to.equal(total);
+        pm.expect(total).to.equal(s.expense);
       });
 
-      pm.test("amounts are whole dong, never fractional", () => {
-        pm.expect(Number.isInteger(s.balance)).to.be.true;
-        s.spending.forEach((x) => pm.expect(Number.isInteger(x.amount)).to.be.true);
+      pm.test("income categories stay out of the spending chart", () => {
+        pm.expect(s.spending.map((x) => x.category_id)).to.not.include("cat-luong");
       });
 
-      pm.test("every slice carries a label and a colour slot", () => {
-        s.spending.forEach((x) => {
-          pm.expect(x.label).to.be.a("string").and.not.empty;
-          pm.expect(x.slot).to.not.be.undefined;
+      pm.test("slots follow identity, not rank", () => {
+        s.spending.forEach((x, i) => {
+          pm.expect(x.slot).to.equal(i < 4 ? i + 1 : "other");
         });
       });
+
+      pm.test("amounts are whole dong", () => {
+        [s.income, s.expense, s.net].forEach((v) =>
+          pm.expect(Number.isInteger(v)).to.be.true,
+        );
+      });
+
+      if (s.spending.length) {
+        pm.collectionVariables.set("category_id", s.spending[0].category_id);
+      }

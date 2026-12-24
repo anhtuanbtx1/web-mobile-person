@@ -21,8 +21,7 @@ import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { cn } from "@/lib/cn";
 import { formatSigned, formatVnd } from "@/lib/format";
 import { useWallet } from "@/lib/api/use-wallet";
-import { CATEGORY_LABEL, type Transaction } from "@/lib/data/types";
-import type { Summary } from "@/lib/data/summary";
+import type { Summary, Transaction } from "@/lib/data/types";
 import { groupByDay } from "@/lib/wallet/group";
 
 const ACTIONS: { label: string; icon: LucideIcon; href: string }[] = [
@@ -83,29 +82,42 @@ function Dashboard({
   transactions: Transaction[];
 }) {
   const groups = groupByDay(transactions);
-  const monthName = `tháng ${Number(summary.month.slice(5))}`;
+  const monthName = summary.period.label;
 
   return (
     <>
       {/* The hero is the number itself — no card, no gradient, no mock
           plastic. A đồng balance is long enough to carry the page. */}
       <section className="pt-6 pb-2">
-        <h2 className="text-footnote text-muted">Số dư khả dụng</h2>
+        {/* "Chênh lệch", not "Số dư": upstream reports income minus expense
+            over the period and exposes no opening figure, so calling it a
+            wallet balance would be a number the data cannot support. */}
+        <h2 className="text-footnote text-muted">Chênh lệch {monthName}</h2>
         {/* Proportional figures: at 34px, tabular digits open gaps that make
             a long amount read loose. Tabular is for the columns below. */}
         <p className="mt-1 flex items-baseline gap-1.5">
-          <span className="text-display font-bold">{formatVnd(summary.balance)}</span>
+          <span className="text-display font-bold">
+            {summary.net >= 0 ? "+" : "−"}
+            {formatVnd(summary.net)}
+          </span>
           <span className="text-title-3 font-medium text-muted">₫</span>
         </p>
-        <p className="mt-1.5 flex items-center gap-1 text-footnote text-muted">
-          {summary.month_delta >= 0 ? (
-            <ArrowUpRight className="size-4 text-success" aria-hidden="true" />
-          ) : (
-            <ArrowDownLeft className="size-4 text-muted" aria-hidden="true" />
-          )}
-          {summary.month_delta >= 0 ? "Tăng" : "Giảm"}{" "}
-          {formatVnd(summary.month_delta)}&nbsp;₫ trong {monthName}
-        </p>
+        <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-footnote">
+          <div className="flex items-center gap-1.5">
+            <ArrowDownLeft className="size-4 text-success" aria-hidden="true" />
+            <dt className="text-muted">Thu</dt>
+            <dd className="font-medium tabular-nums">
+              {formatVnd(summary.income)}&nbsp;₫
+            </dd>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <ArrowUpRight className="size-4 text-muted" aria-hidden="true" />
+            <dt className="text-muted">Chi</dt>
+            <dd className="font-medium tabular-nums">
+              {formatVnd(summary.expense)}&nbsp;₫
+            </dd>
+          </div>
+        </dl>
       </section>
 
       <nav aria-label="Thao tác nhanh" className="mt-4 grid grid-cols-3 gap-2">
@@ -246,8 +258,10 @@ function TxnGroup({
 
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-body">{t.description}</span>
+                {/* No clock time: upstream records transactions at day
+                    precision, so a rendered "07:00" would be invented. */}
                 <span className="mt-0.5 block truncate text-caption text-muted">
-                  {CATEGORY_LABEL[t.category]} · {formatTime(t.occurred_at)}
+                  {t.category.name}
                 </span>
               </span>
 
@@ -267,11 +281,3 @@ function TxnGroup({
     </div>
   );
 }
-
-const timeFmt = new Intl.DateTimeFormat("vi-VN", {
-  timeZone: "Asia/Ho_Chi_Minh",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-const formatTime = (iso: string) => timeFmt.format(new Date(iso));

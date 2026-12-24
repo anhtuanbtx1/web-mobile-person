@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { getSummary, listTransactions } from "./client";
-import type { Summary } from "@/lib/data/summary";
-import type { Transaction } from "@/lib/data/types";
+import type { Summary, Transaction } from "@/lib/data/types";
 
 type State = {
   summary: Summary | null;

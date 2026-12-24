@@ -19,10 +19,9 @@ export type DayGroup = { heading: string; items: Transaction[] };
 /**
  * Buckets an already-sorted list into day headings.
  *
- * Grouping happens in Vietnam wall-clock, not the viewer's locale: the API
- * buckets its month totals the same way, and a user in another time zone
- * seeing a transaction under a different day than the summary counted it
- * would be a contradiction, not a convenience.
+ * Grouping happens in Vietnam wall-clock, not the viewer's locale, because
+ * the summary totals its month the same way — a transaction filed under a
+ * different day than the summary counted it would be a contradiction.
  */
 export function groupByDay(transactions: Transaction[], now = new Date()): DayGroup[] {
   const today = dayFmt.format(now);
@@ -40,8 +39,6 @@ export function groupByDay(transactions: Transaction[], now = new Date()): DayGr
           : dateLabelFmt.format(new Date(t.occurred_at));
 
     const last = groups.at(-1);
-    // Relies on the input being sorted — a day that reappears later would
-    // open a second group, which is the correct read of unsorted input.
     if (last?.heading === heading) last.items.push(t);
     else groups.push({ heading, items: [t] });
   }

@@ -1,24 +1,11 @@
-export const CATEGORIES = [
-  "an_uong",
-  "di_chuyen",
-  "mua_sam",
-  "hoa_don",
-  "thu_nhap",
-  "khac",
-] as const;
-
-export type Category = (typeof CATEGORIES)[number];
-
-export const CATEGORY_LABEL: Record<Category, string> = {
-  an_uong: "Ăn uống",
-  di_chuyen: "Di chuyển",
-  mua_sam: "Mua sắm",
-  hoa_don: "Hóa đơn",
-  thu_nhap: "Thu nhập",
-  khac: "Khác",
-};
-
 export type Direction = "debit" | "credit";
+
+export type CategoryRef = {
+  /** Upstream id. Stable across requests; what slot assignment keys on. */
+  id: string;
+  /** Vietnamese display name, so a client needs no lookup table. */
+  name: string;
+};
 
 /** One movement of money. `amount` is whole đồng and always positive. */
 export type Transaction = {
@@ -26,38 +13,74 @@ export type Transaction = {
   direction: Direction;
   amount: number;
   currency: "VND";
-  category: Category;
+  category: CategoryRef;
   description: string;
-  counterparty?: string;
-  /** RFC 3339. When the money moved, not when we learned about it. */
+  /**
+   * RFC 3339. Upstream records this at **day precision** — the time part is
+   * always midnight UTC, so it must not be rendered as a clock time.
+   */
   occurred_at: string;
+  status: string;
 };
 
 /**
- * Read-side storage port. The dashboard and the HTTP routes both go through
- * this, so swapping the bundled sample for Postgres or a remote backend means
- * writing one adapter and changing nothing else.
+ * Chart colour slot. Bound to the category id, never to its rank, so a month
+ * where one category overtakes another does not repaint both.
  */
-export type TransactionSource = {
-  /** Newest first by `occurred_at`. */
-  list(query: ListQuery): Promise<ListResult>;
-  /** Every transaction, for aggregates that cannot be paginated. */
-  all(): Promise<Transaction[]>;
+export type Slot = 1 | 2 | 3 | 4 | "other";
+
+export type SpendingSlice = {
+  category_id: string;
+  label: string;
+  amount: number;
+  slot: Slot;
+};
+
+export type Period = {
+  /** Inclusive RFC 3339 bounds, in UTC, covering a Vietnam calendar month. */
+  from: string;
+  to: string;
+  /** e.g. "tháng 12". Rendered as-is. */
+  label: string;
+};
+
+export type Summary = {
+  period: Period;
+  currency: "VND";
+  income: number;
+  expense: number;
+  /**
+   * `income − expense` **within the period**. Not a wallet balance: upstream
+   * exposes no opening figure, so an all-time balance cannot be derived.
+   */
+  net: number;
+  /** Local setting, not upstream data. */
+  budget: number;
+  transaction_count: number;
+  pending_count: number;
+  /** Expense categories only, fixed order, zero-amount ones omitted. */
+  spending: SpendingSlice[];
 };
 
 export type ListQuery = {
   limit: number;
-  /** Opaque; produced by a previous response. */
   cursor?: string;
   direction?: Direction;
-  category?: Category;
-  /** Inclusive RFC 3339 bounds on `occurred_at`. */
+  category_id?: string;
   from?: string;
   to?: string;
 };
 
 export type ListResult = {
   data: Transaction[];
-  /** Null when this is the last page. */
   next_cursor: string | null;
+};
+
+/**
+ * Read-side port. Both HTTP routes go through this, so replacing the upstream
+ * with a database means one adapter and no other change.
+ */
+export type WalletSource = {
+  summary(period: Period): Promise<Summary>;
+  list(query: ListQuery): Promise<ListResult>;
 };

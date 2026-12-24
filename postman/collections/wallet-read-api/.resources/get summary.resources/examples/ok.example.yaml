@@ -14,17 +14,20 @@ response:
     type: json
     content: |-
       {
-        "month": "2026-12",
+        "period": {
+          "from": "2026-11-30T17:00:00.000Z",
+          "to": "2026-12-31T16:59:59.999Z",
+          "label": "tháng 12"
+        },
         "currency": "VND",
-        "balance": 25952000,
-        "month_delta": 12500000,
-        "budget": 8000000,
-        "spent": 6000000,
+        "income": 24500000,
+        "expense": 13000000,
+        "net": 11500000,
+        "budget": 15000000,
+        "transaction_count": 5,
+        "pending_count": 0,
         "spending": [
-          { "category": "an_uong", "label": "Ăn uống", "amount": 1372000, "slot": 1 },
-          { "category": "di_chuyen", "label": "Di chuyển", "amount": 474000, "slot": 2 },
-          { "category": "mua_sam", "label": "Mua sắm", "amount": 2339000, "slot": 3 },
-          { "category": "hoa_don", "label": "Hóa đơn", "amount": 1785000, "slot": 4 },
-          { "category": "khac", "label": "Khác", "amount": 30000, "slot": "other" }
+          { "category_id": "cat-an-uong", "label": "Ăn uống", "amount": 3000000, "slot": 1 },
+          { "category_id": "cat-hoa-don", "label": "Hóa đơn", "amount": 10000000, "slot": 2 }
         ]
       }

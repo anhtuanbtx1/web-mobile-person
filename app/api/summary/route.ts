@@ -1,13 +1,13 @@
 import { z } from "zod";
-import { source } from "@/lib/data/demo-source";
-import { buildSummary, currentMonth } from "@/lib/data/summary";
+import { source, UpstreamError } from "@/lib/data/upstream-source";
+import { monthPeriod } from "@/lib/data/period";
 import { fail, ok, toFieldErrors } from "@/lib/api/respond";
 
 export const dynamic = "force-dynamic";
 
 const querySchema = z.object({
-  // Defaults to the current month in Vietnam rather than erroring, so the
-  // common call is `GET /api/summary` with no parameters at all.
+  // Defaults to the current Vietnam month, so the common call is
+  // `GET /api/summary` with no parameters at all.
   month: z
     .string()
     .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Expected YYYY-MM, e.g. 2026-12.")
@@ -30,9 +30,14 @@ export async function GET(request: Request) {
   }
 
   try {
-    const summary = await buildSummary(source, parsed.data.month ?? currentMonth());
-    return ok(summary);
+    return ok(await source.summary(monthPeriod(parsed.data.month)));
   } catch (err) {
+    if (err instanceof UpstreamError) {
+      // 502, not 500: the fault is a dependency's, and the distinction tells
+      // whoever is on call where to look.
+      console.error("GET /api/summary upstream failure", err.message);
+      return fail(502, "upstream_unavailable", err.message);
+    }
     console.error("GET /api/summary failed", err);
     return fail(500, "internal_error", "Could not build the summary.");
   }

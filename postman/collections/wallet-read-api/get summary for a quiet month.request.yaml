@@ -8,7 +8,7 @@ headers:
 queryParams:
   - key: month
     value: '2019-01'
-    description: A month with no transactions.
+    description: A month with no activity.
 scripts:
   - type: afterResponse
     language: text/javascript
@@ -17,13 +17,10 @@ scripts:
       // "no spending this month", which it cannot do from an error.
       pm.test("200, not 404", () => pm.response.to.have.status(200));
 
-      pm.test("empty spending, zeroed totals", () => {
+      pm.test("zeroed totals and no slices", () => {
         const s = pm.response.json();
         pm.expect(s.spending).to.eql([]);
-        pm.expect(s.spent).to.equal(0);
-        pm.expect(s.month_delta).to.equal(0);
-      });
-
-      pm.test("balance is still cumulative, not month-scoped", () => {
-        pm.expect(pm.response.json().balance).to.not.equal(0);
+        pm.expect(s.income).to.equal(0);
+        pm.expect(s.expense).to.equal(0);
+        pm.expect(s.net).to.equal(0);
       });

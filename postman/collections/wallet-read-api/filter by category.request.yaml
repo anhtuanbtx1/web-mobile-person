@@ -1,0 +1,23 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/transactions?category=an_uong&limit=50'
+order: 5000
+headers:
+  - key: Accept
+    value: application/json
+queryParams:
+  - key: category
+    value: an_uong
+  - key: limit
+    value: '50'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+
+      pm.test("only the requested category comes back", () => {
+        pm.response.json().data.forEach((t) =>
+          pm.expect(t.category).to.equal("an_uong"),
+        );
+      });

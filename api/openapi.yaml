@@ -1,297 +1,345 @@
 openapi: 3.1.0
 
 info:
-  title: Wallet Webhooks
+  title: Wallet Read API
   version: 1.0.0
   description: |
-    Receives transaction events from an upstream ledger or payment provider and
-    records them for the wallet app.
+    Read-only endpoints the wallet UI loads from. No write side lives here —
+    transactions arrive through a separate ingestion service.
 
     ## Amounts are whole đồng
 
     `amount` is an **integer number of đồng**, not a minor unit. VND has an
-    ISO 4217 exponent of 0 — there are no cents — so `85000` means 85.000 ₫.
-    Senders porting from a Stripe-style integration must not multiply by 100.
+    ISO 4217 exponent of 0, so `85000` means 85.000 ₫. A client porting from a
+    Stripe-style API must not divide by 100.
 
-    `amount` is always **positive**; `direction` carries the sign.
+    `amount` is always **positive**; `direction` carries the sign. Render a
+    `debit` as a negative figure in the UI, not in the payload.
 
-    ## Signing
+    ## Time zone
 
-    Every request must carry `X-Wallet-Signature`:
+    Day and month boundaries are Vietnam wall-clock (`Asia/Ho_Chi_Minh`). A
+    purchase at 23:30 on the 31st belongs to that month even though its
+    `occurred_at` is the 1st in UTC. Clients must not re-bucket by UTC date.
 
-    ```
-    X-Wallet-Signature: t=1766500320,v1=<hex>
-    ```
+    ## Paging
 
-    `v1` is `HMAC-SHA256(secret, "{t}.{rawBody}")`, hex-encoded, where `rawBody`
-    is the exact bytes sent — not a re-serialized copy. Receivers compare in
-    constant time and reject a `t` more than 300 seconds from their own clock,
-    which is what makes a captured request non-replayable.
-
-    ## Idempotency
-
-    `id` is the idempotency key. Re-delivering an event already recorded returns
-    `202` with `duplicate: true` and does not write a second row, so a sender
-    that retries after a timeout cannot double-count a transaction.
-
-    ## Retry contract
-
-    Any `2xx` means "recorded, stop retrying". `4xx` means the event is
-    malformed or unauthenticated and retrying it unchanged will not help.
-    Only `5xx` should be retried, with backoff.
+    `/transactions` is keyset-paginated. Pass the `next_cursor` from the
+    previous response; do not construct one. Keyset rather than offset so that
+    a transaction arriving at the head of the list cannot make a later page
+    skip or repeat rows.
 
 servers:
   - url: http://localhost:3000
     description: Local development
 
 tags:
-  - name: Webhooks
-    description: Inbound event delivery.
+  - name: Wallet
+    description: Balance, spending, and transaction history.
 
 paths:
-  /api/webhooks/transactions:
-    post:
-      tags: [Webhooks]
-      summary: Receive a transaction event
+  /api/summary:
+    get:
+      tags: [Wallet]
+      summary: Balance and spending for one month
       description: |
-        Records one income or expense event. Responds as soon as the event is
-        durably appended; no downstream processing happens inside the request.
-      operationId: receiveTransactionEvent
+        Everything the home screen needs except the transaction list. Balance
+        is cumulative across all time; `month_delta` and `spending` are scoped
+        to `month`.
+      operationId: getSummary
       parameters:
-        - $ref: "#/components/parameters/Signature"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TransactionEvent"
-            examples:
-              expense:
-                summary: Expense — a coffee
-                value:
-                  id: evt_01JFGH2K3M4N5P6Q7R8S9T
-                  type: transaction.created
-                  created_at: "2026-12-23T07:32:10Z"
-                  data:
-                    transaction_id: txn_8f2c1a
-                    direction: debit
-                    amount: 85000
-                    currency: VND
-                    category: an_uong
-                    description: Highlands Coffee
-                    occurred_at: "2026-12-23T07:32:00Z"
-              income:
-                summary: Income — December salary
-                value:
-                  id: evt_01JFGH2K3M4N5P6Q7R8SAB
-                  type: transaction.created
-                  created_at: "2026-12-22T10:00:05Z"
-                  data:
-                    transaction_id: txn_3b9d4e
-                    direction: credit
-                    amount: 18000000
-                    currency: VND
-                    category: thu_nhap
-                    description: Lương tháng 12
-                    occurred_at: "2026-12-22T10:00:00Z"
+        - name: month
+          in: query
+          required: false
+          description: >-
+            Vietnam calendar month. Defaults to the current month, so the
+            common call takes no parameters.
+          schema:
+            type: string
+            pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+          example: "2026-12"
       responses:
-        "202":
-          description: |
-            Recorded. Also returned for a duplicate delivery, with
-            `duplicate: true` — a retrying sender must treat this as success.
+        "200":
+          description: Summary for the requested month.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AcceptedResponse"
+                $ref: "#/components/schemas/Summary"
               examples:
-                recorded:
-                  summary: First delivery
+                december:
                   value:
-                    received: true
-                    event_id: evt_01JFGH2K3M4N5P6Q7R8S9T
-                    duplicate: false
-                duplicate:
-                  summary: Retry of an event already recorded
+                    month: "2026-12"
+                    currency: VND
+                    balance: 25952000
+                    month_delta: 12500000
+                    budget: 8000000
+                    spent: 6000000
+                    spending:
+                      - category: an_uong
+                        label: Ăn uống
+                        amount: 1372000
+                        slot: 1
+                      - category: di_chuyen
+                        label: Di chuyển
+                        amount: 474000
+                        slot: 2
+                      - category: mua_sam
+                        label: Mua sắm
+                        amount: 2339000
+                        slot: 3
+                      - category: hoa_don
+                        label: Hóa đơn
+                        amount: 1785000
+                        slot: 4
+                      - category: khac
+                        label: Khác
+                        amount: 30000
+                        slot: other
+                quiet_month:
+                  summary: A month with no spending
                   value:
-                    received: true
-                    event_id: evt_01JFGH2K3M4N5P6Q7R8S9T
-                    duplicate: true
+                    month: "2027-01"
+                    currency: VND
+                    balance: 25952000
+                    month_delta: 0
+                    budget: 8000000
+                    spent: 0
+                    spending: []
         "400":
-          description: Body is not valid JSON, or fails schema validation.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              examples:
-                invalid_schema:
-                  summary: Field-level validation failure
-                  value:
-                    error:
-                      code: invalid_payload
-                      message: Request body failed validation.
-                      details:
-                        - field: data.amount
-                          message: Expected a positive integer number of đồng.
-        "401":
+          $ref: "#/components/responses/InvalidQuery"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/transactions:
+    get:
+      tags: [Wallet]
+      summary: List transactions, newest first
+      operationId: listTransactions
+      parameters:
+        - name: limit
+          in: query
+          description: Rows per page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          description: >-
+            Opaque. Take it from the previous response's `next_cursor`; its
+            encoding is not part of the contract and may change.
+          schema:
+            type: string
+            maxLength: 256
+        - name: direction
+          in: query
+          schema:
+            $ref: "#/components/schemas/Direction"
+        - name: category
+          in: query
+          schema:
+            $ref: "#/components/schemas/Category"
+        - name: from
+          in: query
+          description: Inclusive lower bound on `occurred_at` (RFC 3339).
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Inclusive upper bound on `occurred_at` (RFC 3339).
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
           description: |
-            Signature header missing, malformed, outside the timestamp
-            tolerance, or not matching the body.
+            One page, newest first. An empty `data` with a null `next_cursor`
+            means the filters matched nothing — it is not an error.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/TransactionPage"
               examples:
-                bad_signature:
+                first_page:
                   value:
-                    error:
-                      code: invalid_signature
-                      message: Signature does not match the request body.
-        "413":
-          description: Body exceeds the 64 KiB limit.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "415":
-          description: Content-Type is not application/json.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "501":
-          description: |
-            The deployment has no durable store, so nothing can be recorded —
-            a read-only host such as Vercel, where the filesystem outside
-            `/tmp` is not writable and `/tmp` is per-instance. Returned before
-            the signature is even checked. Unlike `503`, retrying will not
-            help: the receiver needs a database, not another attempt.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              examples:
-                storage_unavailable:
+                    data:
+                      - id: txn_035
+                        direction: debit
+                        amount: 65000
+                        currency: VND
+                        category: an_uong
+                        description: Cơm tấm
+                        occurred_at: "2026-12-24T05:10:00.000Z"
+                      - id: txn_007
+                        direction: credit
+                        amount: 18000000
+                        currency: VND
+                        category: thu_nhap
+                        description: Lương tháng này
+                        counterparty: FPT Software
+                        occurred_at: "2026-12-02T10:00:00.000Z"
+                    next_cursor: MjAyNi0xMi0wMlQxMDowMDowMC4wMDBafHR4bl8wMDc
+                last_page:
+                  summary: No further pages
                   value:
-                    error:
-                      code: storage_unavailable
-                      message: This deployment has no durable store, so events cannot be recorded.
-        "503":
-          description: |
-            The event was valid and authentic but could not be stored. The
-            sender should retry with backoff — this is the one failure mode
-            where retrying the same bytes is expected to succeed.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              examples:
-                storage_failure:
-                  value:
-                    error:
-                      code: storage_failure
-                      message: Could not record the event. Retry.
+                    data: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/InvalidQuery"
+        "500":
+          $ref: "#/components/responses/InternalError"
 
 components:
-  parameters:
-    Signature:
-      name: X-Wallet-Signature
-      in: header
-      required: true
-      description: 'Format: `t=<unix seconds>,v1=<hex HMAC-SHA256 of "{t}.{rawBody}">`.'
-      schema:
-        type: string
-        pattern: '^t=\d+,v1=[0-9a-f]{64}$'
-      example: t=1766500320,v1=6f3a1c0e5d8b2a47c91e0f6d4b8a3e2c7d5f1a9b4e8c2d6f0a3b7c1e5d9f2a4b
+  responses:
+    InvalidQuery:
+      description: A query parameter is malformed or out of range.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            bad_limit:
+              value:
+                error:
+                  code: invalid_query
+                  message: Query parameters failed validation.
+                  details:
+                    - field: limit
+                      message: 'Too big: expected number to be <=100'
+            reversed_range:
+              summary: from later than to
+              value:
+                error:
+                  code: invalid_query
+                  message: Query parameters failed validation.
+                  details:
+                    - field: from
+                      message: "`from` must not be later than `to`."
+    InternalError:
+      description: Unexpected failure. Safe to retry.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
 
   schemas:
-    TransactionEvent:
-      type: object
-      additionalProperties: false
-      required: [id, type, created_at, data]
-      properties:
-        id:
-          type: string
-          minLength: 8
-          maxLength: 64
-          description: |
-            Unique per event and stable across retries — this is the
-            idempotency key. Not the transaction id: one transaction can
-            produce several events.
-          example: evt_01JFGH2K3M4N5P6Q7R8S9T
-        type:
-          type: string
-          enum: [transaction.created]
-          description: |
-            Only `transaction.created` is accepted today. An unknown type is
-            rejected with `400` rather than silently ignored, so a sender
-            learns immediately that the receiver cannot handle it.
-        created_at:
-          type: string
-          format: date-time
-          description: When the sender emitted the event (RFC 3339, UTC).
-        data:
-          $ref: "#/components/schemas/Transaction"
+    Direction:
+      type: string
+      enum: [debit, credit]
+      description: '`debit` is money out (chi), `credit` is money in (thu).'
+
+    Category:
+      type: string
+      enum: [an_uong, di_chuyen, mua_sam, hoa_don, thu_nhap, khac]
+
+    Slot:
+      description: >-
+        Chart colour slot. Bound to the category, never to its rank, so a month
+        where one category overtakes another does not repaint both. Anything
+        past the four slots is `other`, a neutral bucket.
+      oneOf:
+        - type: integer
+          enum: [1, 2, 3, 4]
+        - type: string
+          const: other
 
     Transaction:
       type: object
       additionalProperties: false
-      required: [transaction_id, direction, amount, currency, occurred_at]
+      required: [id, direction, amount, currency, category, description, occurred_at]
       properties:
-        transaction_id:
+        id:
           type: string
-          minLength: 1
-          maxLength: 64
-          example: txn_8f2c1a
+          example: txn_035
         direction:
-          type: string
-          enum: [debit, credit]
-          description: '`debit` is money out (chi), `credit` is money in (thu).'
+          $ref: "#/components/schemas/Direction"
         amount:
           type: integer
           minimum: 1
-          maximum: 1000000000000
           description: Whole đồng, always positive. See the amount note above.
-          example: 85000
+          example: 65000
         currency:
           type: string
-          enum: [VND]
-          description: Only VND is supported; the amount scale assumes it.
+          const: VND
         category:
-          type: string
-          enum: [an_uong, di_chuyen, mua_sam, hoa_don, thu_nhap, khac]
-          default: khac
-          description: Omit when unknown rather than guessing — it defaults to `khac`.
+          $ref: "#/components/schemas/Category"
         description:
           type: string
           maxLength: 140
-          description: Shown to the user verbatim. Senders should not put PII here.
-          example: Highlands Coffee
+          description: Shown to the user verbatim.
         counterparty:
           type: string
           maxLength: 140
-          example: Highlands Coffee JSC
         occurred_at:
           type: string
           format: date-time
-          description: |
-            When the money actually moved, which can be well before
-            `created_at` for a settled card transaction. The app orders the
-            transaction list by this field, not by receipt time.
+          description: When the money moved, in UTC. Bucket it in Vietnam time.
 
-    AcceptedResponse:
+    TransactionPage:
       type: object
       additionalProperties: false
-      required: [received, event_id, duplicate]
+      required: [data, next_cursor]
       properties:
-        received:
-          type: boolean
-          const: true
-        event_id:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transaction"
+        next_cursor:
+          type: [string, "null"]
+          description: Null on the last page. Opaque — pass it back verbatim.
+
+    SpendingSlice:
+      type: object
+      additionalProperties: false
+      required: [category, label, amount, slot]
+      properties:
+        category:
+          $ref: "#/components/schemas/Category"
+        label:
           type: string
-          example: evt_01JFGH2K3M4N5P6Q7R8S9T
-        duplicate:
-          type: boolean
-          description: True when this id was already recorded; nothing was written.
+          description: Vietnamese display name, so a client needs no lookup table.
+          example: Ăn uống
+        amount:
+          type: integer
+          minimum: 1
+        slot:
+          $ref: "#/components/schemas/Slot"
+
+    Summary:
+      type: object
+      additionalProperties: false
+      required: [month, currency, balance, month_delta, budget, spent, spending]
+      properties:
+        month:
+          type: string
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+        currency:
+          type: string
+          const: VND
+        balance:
+          type: integer
+          description: >-
+            Cumulative across all time, not just `month`. Signed: can go
+            negative.
+        month_delta:
+          type: integer
+          description: Net movement inside `month`; the change in balance over it.
+        budget:
+          type: integer
+          description: A user setting, not derived from transactions.
+        spent:
+          type: integer
+          minimum: 0
+          description: Sum of debits in `month`. Equals the sum of `spending`.
+        spending:
+          type: array
+          description: >-
+            Debits grouped by category, in fixed display order, omitting
+            categories with no spend. Empty for a month with no debits.
+          items:
+            $ref: "#/components/schemas/SpendingSlice"
 
     Error:
       type: object
@@ -305,13 +353,7 @@ components:
           properties:
             code:
               type: string
-              enum:
-                - invalid_payload
-                - invalid_signature
-                - payload_too_large
-                - unsupported_media_type
-                - storage_unavailable
-                - storage_failure
+              enum: [invalid_query, not_found, internal_error]
             message:
               type: string
               description: States what was wrong and what to change.
@@ -325,6 +367,5 @@ components:
                 properties:
                   field:
                     type: string
-                    example: data.amount
                   message:
                     type: string

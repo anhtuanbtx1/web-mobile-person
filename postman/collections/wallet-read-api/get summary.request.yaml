@@ -1,0 +1,38 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/summary'
+order: 1000
+headers:
+  - key: Accept
+    value: application/json
+examples: './.resources/get summary.resources/examples'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+
+      const s = pm.response.json();
+
+      pm.test("defaults to the current month", () => {
+        pm.expect(s.month).to.match(/^\d{4}-(0[1-9]|1[0-2])$/);
+      });
+
+      // The headline figure and the chart must not disagree — a mismatch
+      // here is the bug a user would actually notice.
+      pm.test("spent equals the sum of its slices", () => {
+        const total = s.spending.reduce((a, x) => a + x.amount, 0);
+        pm.expect(s.spent).to.equal(total);
+      });
+
+      pm.test("amounts are whole dong, never fractional", () => {
+        pm.expect(Number.isInteger(s.balance)).to.be.true;
+        s.spending.forEach((x) => pm.expect(Number.isInteger(x.amount)).to.be.true);
+      });
+
+      pm.test("every slice carries a label and a colour slot", () => {
+        s.spending.forEach((x) => {
+          pm.expect(x.label).to.be.a("string").and.not.empty;
+          pm.expect(x.slot).to.not.be.undefined;
+        });
+      });

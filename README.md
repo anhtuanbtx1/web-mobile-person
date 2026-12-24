@@ -15,13 +15,19 @@ npm run dev     # http://localhost:3000
 app/
   globals.css        All design tokens + the mobile correctness floor
   layout.tsx         Viewport, theme-color, font, skip link, tab bar
-  page.tsx           Component gallery — the live reference
-  search/, settings/ Two more screens, so the shell is real and not a mock
+  page.tsx           Wallet dashboard — loads from the read API
+  api/               summary + transactions routes
+  components/        Component gallery — the live reference
+  search/, settings/
 components/
   shell/             AppBar, TabBar, Screen, Section
   ui/                Button, Field, Card, List, Badge, Switch, Skeleton, Sheet
+  charts/            CategoryBar
   theme/             Flash-free theme boot, toggle, useTheme
-lib/cn.ts            clsx + tailwind-merge
+lib/
+  api/               fetch client + useWallet hook + response helpers
+  data/              TransactionSource port, demo adapter, aggregation
+  cn.ts, format.ts
 ```
 
 ## Design tokens
@@ -84,76 +90,60 @@ You do not need to repeat any of these in a screen.
 - `Sheet` is built on `<dialog>`, so Escape, the focus trap, the top layer, and
   background inertness are the platform's job, not ours.
 
-## Webhook API
+## Read API
 
-`POST /api/webhooks/transactions` records income/expense events from an upstream
-ledger. The contract lives in [api/openapi.yaml](api/openapi.yaml); the runnable
-version is the Postman collection under `postman/collections/wallet-webhooks/`.
+The UI loads everything over HTTP — nothing reads storage directly from a
+component. The contract is [api/openapi.yaml](api/openapi.yaml); the runnable
+version is `postman/collections/wallet-read-api/`.
+
+| Endpoint | Returns |
+| --- | --- |
+| `GET /api/summary?month=YYYY-MM` | Balance, month delta, budget, spending by category. `month` defaults to the current Vietnam month. |
+| `GET /api/transactions?limit=&cursor=&direction=&category=&from=&to=` | One page of transactions, newest first. |
 
 ```bash
-cp .env.example .env.local
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"   # paste into .env.local
 npm run dev
+npm run test:api        # 32 contract checks
 
-# fill the dashboard with a month of plausible activity
-WEBHOOK_SIGNING_SECRET=<secret> npm run seed
-
-# contract tests (17 checks, no Postman needed)
-WEBHOOK_SIGNING_SECRET=<secret> npm run test:api
-
-# or via Postman
-postman collection run "postman/collections/wallet-webhooks" \
-  --env-var "webhook_signing_secret=<secret>"
+postman collection run "postman/collections/wallet-read-api"
 ```
 
-> **Tests write real events.** Both the script and the collection post genuine
-> deliveries — including an 18.000.000 ₫ salary — into whatever log the server
-> is using, so running them against your dev server skews the dashboard. Either
-> point the server at a scratch log
-> (`WEBHOOK_EVENTS_FILE=.data/test.jsonl npm run dev`) or re-seed afterwards
-> with `npm run seed:reset`.
-
-Three things a sender has to get right, all of them easy to get wrong:
+Three things a client has to get right:
 
 - **Amounts are whole đồng.** VND has an ISO 4217 exponent of 0, so `85000` is
-  85.000 ₫. A Stripe-style ×100 is rejected, not rounded — rounding silently
-  would mean a wrong balance.
-- **Sign the exact bytes.** `X-Wallet-Signature: t=<unix>,v1=<hex>` where `v1`
-  is `HMAC-SHA256(secret, "{t}.{rawBody}")`. Re-serializing the parsed JSON
-  reorders keys and changes the digest; the handler reads `request.text()`, not
-  `request.json()`, for this reason. A `t` more than 300 s off is rejected, which
-  is what stops a captured request being replayed.
-- **`id` is the idempotency key.** A redelivery returns `202` with
-  `duplicate: true` and writes nothing. Any `2xx` means stop retrying; only
-  `5xx` should be retried.
+  85.000 ₫ — do not divide by 100. `amount` is always positive; `direction`
+  carries the sign.
+- **Bucket by Vietnam time.** Day and month boundaries are `Asia/Ho_Chi_Minh`.
+  A purchase at 23:30 on the 31st belongs to that month even though its
+  `occurred_at` is the 1st in UTC. Re-bucketing by UTC date would disagree
+  with `/api/summary`.
+- **Cursors are opaque.** Pass `next_cursor` back verbatim; never build one.
+  Paging is keyset, not offset, so a transaction arriving at the head of the
+  list cannot make a later page skip or repeat rows.
 
-### Storage limits
+An empty result is `200` with `data: []`, not `404` — "no transactions in
+January" is an answer, and a client needs to render it as one.
 
-Events append to `.data/events.jsonl` (gitignored). This is deliberately the
-simplest thing that persists, and it is **single-process only**: the seen-id set
-and the write queue live in memory, so two Node instances against one file can
-both accept the same `id` and can interleave writes. Move to SQLite or Postgres
-before running more than one instance.
+## Layers
 
-## Dashboard data
+```
+app/page.tsx          client component; fetch, skeleton, error, retry
+lib/api/use-wallet.ts both endpoints in parallel, with abort on unmount
+lib/api/client.ts     typed fetch wrapper; relative URLs, so no base-URL env
+app/api/*/route.ts    query validation, then delegate
+lib/data/summary.ts   aggregation — the only place the maths lives
+lib/data/demo-source.ts  TransactionSource implementation (bundled sample)
+lib/data/types.ts     TransactionSource port
+```
 
-The home screen derives everything from the event log — delete
-`.data/events.jsonl` and it falls back to an empty state that names the seed
-command. [lib/wallet/summary.ts](lib/wallet/summary.ts) owns the derivation:
+`TransactionSource` is the seam. Swapping the bundled sample for Postgres or a
+remote backend means writing one adapter and changing the single line that
+constructs `source` — routes, aggregation, and UI are untouched.
 
-- **Balance** is `sum(credit) − sum(debit)` over all events. There is no opening
-  balance; the log is the whole truth.
-- **Day and month boundaries are Vietnam wall-clock** (`Asia/Ho_Chi_Minh`), not
-  the host's. A purchase at 23:30 in Hanoi belongs to that day even when the
-  server runs in UTC.
-- **A category keeps its colour regardless of rank.** `an_uong`/`di_chuyen`/
-  `mua_sam`/`hoa_don` hold slots 1–4 permanently; everything else folds into a
-  neutral "Khác". A month where Mua sắm overtakes Ăn uống must not swap hues.
-- **The budget is a setting, not a transaction** — it cannot come from events,
-  so it stays a constant in that file.
-
-`export const dynamic = "force-dynamic"` on the page: an event delivered a
-second ago has to appear on the next refresh.
+The sample is defined as **offsets from today**
+([lib/wallet/demo-transactions.mjs](lib/wallet/demo-transactions.mjs)) rather
+than fixed timestamps, so a deployed demo keeps a "Hôm nay" group instead of
+ageing into an obviously stale snapshot.
 
 ## Deploying to Vercel
 
@@ -161,41 +151,13 @@ Import the repo at [vercel.com/new](https://vercel.com/new). Next.js is
 detected automatically — no `vercel.json`, no build-command overrides, and
 **no environment variables required**.
 
-### What changes in production, and why
+Both API routes are `force-dynamic`, so they run as functions rather than
+being frozen at build time. Nothing writes to disk, so the read-only
+filesystem Vercel gives Node functions is not a constraint here.
 
-Vercel runs Node functions on a read-only filesystem with a writable `/tmp`,
-and [per Vercel's own docs](https://vercel.com/guides/how-can-i-use-files-in-serverless-functions)
-"files in `/tmp` belong to a single function instance — other instances can't
-read them, and they don't persist after the instance stops." The JSONL log
-therefore cannot work there: writes fail, and anything that did get written
-would be invisible to the next request.
-
-Rather than deploy something quietly broken, the app detects this
-([lib/wallet/runtime.ts](lib/wallet/runtime.ts)) and changes two behaviours:
-
-| | Local | Vercel |
-| --- | --- | --- |
-| `POST /api/webhooks/transactions` | records the event | **501** `storage_unavailable`, before the signature is even checked |
-| Dashboard | real events, empty state when the log is empty | the bundled sample, behind a visible "Dữ liệu minh họa" notice |
-
-`501` rather than `503` on purpose: retrying will not help, and a sender needs
-to know that immediately. The dashboard says it is showing sample figures
-instead of passing them off as received data.
-
-The sample is defined as **offsets from today**
-([lib/wallet/demo-transactions.mjs](lib/wallet/demo-transactions.mjs)), not as
-fixed timestamps, so the deployed demo keeps a "Hôm nay" group indefinitely
-instead of ageing into a stale snapshot. It is also the same data the local
-seed script posts, so the two environments agree.
-
-### Making the webhook work in production
-
-Everything that touches storage is behind `appendEvent` / `readEvents` in
-[lib/webhook/store.ts](lib/webhook/store.ts). Point those at Postgres or Redis,
-flip `HAS_WRITABLE_STORE` to `true`, and set `WEBHOOK_SIGNING_SECRET` in the
-Vercel project — nothing else has to change. Idempotency should become a
-`UNIQUE` constraint on the event id at that point; the in-memory id set is a
-single-process shortcut and will not hold across instances.
+When the data stops being a bundled sample and comes from a real database,
+only `lib/data/demo-source.ts` is replaced — add the connection string to the
+Vercel project and point `source` at the new adapter.
 
 ## Known deviations
 
@@ -210,6 +172,9 @@ single-process shortcut and will not hold across instances.
 ```bash
 npm run build       # types + production build
 npm run typecheck
+npm run test:api    # 32 contract checks against a running dev server
+postman collection lint "postman/collections/wallet-read-api"
+postman spec lint api/openapi.yaml --issueType=syntax
 ```
 
 Before shipping a screen, verify at 375 px wide, in landscape, in both themes, with

@@ -8,9 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "seed": "node scripts/seed-events.mjs",
-    "seed:reset": "node -e \"require('fs').rmSync('.data/events.jsonl',{force:true})\" && node scripts/seed-events.mjs",
-    "test:api": "node scripts/test-webhook.mjs"
+    "test:api": "node scripts/test-api.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

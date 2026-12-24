@@ -1,0 +1,36 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/transactions?limit=5'
+order: 3000
+headers:
+  - key: Accept
+    value: application/json
+queryParams:
+  - key: limit
+    value: '5'
+examples: './.resources/list transactions.resources/examples'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+
+      const page = pm.response.json();
+
+      pm.test("limit honoured", () => pm.expect(page.data).to.have.lengthOf(5));
+
+      pm.test("newest first", () => {
+        for (let i = 1; i < page.data.length; i++) {
+          pm.expect(page.data[i - 1].occurred_at >= page.data[i].occurred_at).to.be.true;
+        }
+      });
+
+      pm.test("amount is positive; direction carries the sign", () => {
+        page.data.forEach((t) => {
+          pm.expect(t.amount).to.be.above(0);
+          pm.expect(["debit", "credit"]).to.include(t.direction);
+        });
+      });
+
+      // Handed to the next request so paging can be proven, not assumed.
+      pm.collectionVariables.set("next_cursor", page.next_cursor ?? "");

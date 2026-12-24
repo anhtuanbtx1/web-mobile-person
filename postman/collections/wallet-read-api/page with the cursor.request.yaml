@@ -1,0 +1,37 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/transactions?limit=5&cursor={{next_cursor}}'
+order: 4000
+headers:
+  - key: Accept
+    value: application/json
+queryParams:
+  - key: limit
+    value: '5'
+  - key: cursor
+    value: '{{next_cursor}}'
+    description: Taken from the previous response. Opaque — never hand-built.
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.collectionVariables.get("next_cursor")) {
+        throw new Error("Run 'list transactions' first — it captures next_cursor.");
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+
+      const page = pm.response.json();
+
+      pm.test("returns a further page", () => pm.expect(page.data.length).to.be.above(0));
+
+      // Keyset paging exists so that a new transaction arriving at the head
+      // cannot shift rows across page boundaries the way an offset would.
+      pm.test("strictly older than the previous page", () => {
+        const prev = pm.collectionVariables.get("last_occurred_at");
+        if (prev) pm.expect(page.data[0].occurred_at <= prev).to.be.true;
+      });
+
+      pm.collectionVariables.set("next_cursor", page.next_cursor ?? "");

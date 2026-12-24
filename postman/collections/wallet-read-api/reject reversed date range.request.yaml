@@ -1,0 +1,25 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/transactions?from=2026-12-31T00:00:00Z&to=2026-01-01T00:00:00Z'
+order: 7000
+headers:
+  - key: Accept
+    value: application/json
+queryParams:
+  - key: from
+    value: '2026-12-31T00:00:00Z'
+  - key: to
+    value: '2026-01-01T00:00:00Z'
+    description: Earlier than `from`, so the range can never match.
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // Both bounds are individually valid, so schema validation passes and
+      // the range would quietly return []. An empty list reads as "no
+      // transactions" rather than "your range is backwards".
+      pm.test("400 Bad Request", () => pm.response.to.have.status(400));
+
+      pm.test("blames `from`, not the whole query", () => {
+        pm.expect(pm.response.json().error.details[0].field).to.equal("from");
+      });

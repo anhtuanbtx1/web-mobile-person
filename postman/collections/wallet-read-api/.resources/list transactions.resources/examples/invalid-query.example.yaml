@@ -1,0 +1,24 @@
+$kind: http-example
+name: 400 Invalid query
+order: 2000
+request:
+  method: GET
+  url: 'http://localhost:3000/api/transactions?limit=101'
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    - key: Content-Type
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "code": "invalid_query",
+          "message": "Query parameters failed validation.",
+          "details": [
+            { "field": "limit", "message": "Too big: expected number to be <=100" }
+          ]
+        }
+      }

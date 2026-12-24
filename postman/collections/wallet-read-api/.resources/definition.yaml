@@ -1,0 +1,17 @@
+$kind: collection
+name: Wallet Read API
+description: |-
+  Read-only endpoints the wallet UI loads from. Full contract in
+  api/openapi.yaml.
+
+  No auth: these are public read endpoints in this build. Add a scheme here
+  when the data stops being a bundled sample.
+
+  Amounts are whole đồng — VND has no minor unit, so do not divide by 100.
+variables:
+  - key: base_url
+    value: 'http://localhost:3000'
+    description: Receiver origin.
+  - key: next_cursor
+    value: ''
+    description: Captured from the first page so the paging request can reuse it.

@@ -51,7 +51,33 @@ const summary = await get("/api/summary");
 
   check(
     "every figure is a whole đồng",
-    [s?.income, s?.expense, s?.net, s?.budget].every(Number.isInteger),
+    [s?.income, s?.expense, s?.net].every(Number.isInteger),
+    true,
+  );
+  check("budget is gone — income is the denominator now", "budget" in (s ?? {}), false);
+
+  // The trend drives a chart that reads left to right in time, and each
+  // point's own three figures have to agree the way the headline's do.
+  check(
+    "trend is ascending by month",
+    s?.trend.map((p) => p.month),
+    [...(s?.trend.map((p) => p.month) ?? [])].sort(),
+  );
+  check(
+    "every trend month is YYYY-MM",
+    s?.trend.every((p) => /^\d{4}-\d{2}$/.test(p.month)),
+    true,
+  );
+  check(
+    "each trend point's net equals its income minus expense",
+    s?.trend.every((p) => p.net === p.income - p.expense),
+    true,
+  );
+  // The period on screen is the one the hero describes; if it were missing
+  // from the strip, the marked column would silently be the wrong month.
+  check(
+    "the requested month appears in the trend",
+    s?.trend.some((p) => p.month === s?.period.to.slice(0, 7)),
     true,
   );
   check(

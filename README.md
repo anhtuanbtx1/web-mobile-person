@@ -22,7 +22,7 @@ app/
 components/
   shell/             AppBar, TabBar, Screen, Section
   ui/                Button, Field, Card, List, Badge, Switch, Skeleton, Sheet
-  charts/            CategoryBar
+  charts/            IncomeAllocation, NetTrend
   theme/             Flash-free theme boot, toggle, useTheme
 lib/
   api/               fetch client + useWallet hook + response helpers
@@ -98,12 +98,12 @@ version is `postman/collections/wallet-read-api/`.
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /api/summary?month=YYYY-MM` | Income, expense, net, budget, spending by category. Defaults to the current Vietnam month. |
+| `GET /api/summary?month=YYYY-MM` | Income, expense, net, spending by category, and net per month. Defaults to the current Vietnam month. |
 | `GET /api/transactions?limit=&cursor=&direction=&category_id=&from=&to=` | One page of transactions, newest first. |
 
 ```bash
 npm run dev
-npm run test:api        # 34 contract checks against the live source
+npm run test:api        # 39 contract checks against the live source
 postman collection run "postman/collections/wallet-read-api"
 ```
 
@@ -112,7 +112,7 @@ postman collection run "postman/collections/wallet-read-api"
 This service owns no data. It proxies the management-portal wallet dashboard
 and normalizes it; [lib/data/upstream-source.ts](lib/data/upstream-source.ts)
 is the only module that knows the upstream's shape. Override the endpoint
-with `WALLET_API_URL`, and the budget with `MONTHLY_BUDGET`.
+with `WALLET_API_URL`.
 
 It is proxied rather than called from the browser because the upstream sends
 no `Access-Control-Allow-Origin`, so a direct fetch from our origin is

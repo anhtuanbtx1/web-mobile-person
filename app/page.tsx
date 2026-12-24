@@ -13,13 +13,14 @@ import {
 import Link from "next/link";
 import { AppBar } from "@/components/shell/app-bar";
 import { Screen, Section } from "@/components/shell/screen";
-import { CategoryBar } from "@/components/charts/category-bar";
+import { IncomeAllocation } from "@/components/charts/income-allocation";
+import { NetTrend } from "@/components/charts/net-trend";
 import { Button, IconButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { cn } from "@/lib/cn";
-import { formatSigned, formatVnd } from "@/lib/format";
+import { formatSigned } from "@/lib/format";
 import { useWallet } from "@/lib/api/use-wallet";
 import type { Summary, Transaction } from "@/lib/data/types";
 import { groupByDay } from "@/lib/wallet/group";
@@ -83,41 +84,27 @@ function Dashboard({
 }) {
   const groups = groupByDay(transactions);
   const monthName = summary.period.label;
+  // `to` sits at 16:59:59Z on the last day, so it is always inside the month
+  // in UTC too — unlike `from`, which is the previous month's evening.
+  const currentMonth = summary.period.to.slice(0, 7);
 
   return (
     <>
-      {/* The hero is the number itself — no card, no gradient, no mock
-          plastic. A đồng balance is long enough to carry the page. */}
+      {/* The hero is the chart. The month's real structure is "earned once,
+          then drawn down", so the headline number is the tail of that bar
+          rather than a figure floating above an unrelated graphic. */}
       <section className="pt-6 pb-2">
-        {/* "Chênh lệch", not "Số dư": upstream reports income minus expense
-            over the period and exposes no opening figure, so calling it a
-            wallet balance would be a number the data cannot support. */}
-        <h2 className="text-footnote text-muted">Chênh lệch {monthName}</h2>
-        {/* Proportional figures: at 34px, tabular digits open gaps that make
-            a long amount read loose. Tabular is for the columns below. */}
-        <p className="mt-1 flex items-baseline gap-1.5">
-          <span className="text-display font-bold">
-            {summary.net >= 0 ? "+" : "−"}
-            {formatVnd(summary.net)}
-          </span>
-          <span className="text-title-3 font-medium text-muted">₫</span>
-        </p>
-        <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-footnote">
-          <div className="flex items-center gap-1.5">
-            <ArrowDownLeft className="size-4 text-success" aria-hidden="true" />
-            <dt className="text-muted">Thu</dt>
-            <dd className="font-medium tabular-nums">
-              {formatVnd(summary.income)}&nbsp;₫
-            </dd>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <ArrowUpRight className="size-4 text-muted" aria-hidden="true" />
-            <dt className="text-muted">Chi</dt>
-            <dd className="font-medium tabular-nums">
-              {formatVnd(summary.expense)}&nbsp;₫
-            </dd>
-          </div>
-        </dl>
+        {summary.income > 0 || summary.spending.length > 0 ? (
+          <IncomeAllocation
+            income={summary.income}
+            spending={summary.spending}
+            monthLabel={monthName}
+          />
+        ) : (
+          <p className="py-6 text-footnote text-muted">
+            Chưa có giao dịch nào trong {monthName}.
+          </p>
+        )}
       </section>
 
       <nav aria-label="Thao tác nhanh" className="mt-4 grid grid-cols-3 gap-2">
@@ -139,13 +126,13 @@ function Dashboard({
         ))}
       </nav>
 
-      <Section title={`Chi tiêu ${monthName}`}>
+      <Section title="Nhịp dòng tiền">
         <Card>
-          {summary.spending.length > 0 ? (
-            <CategoryBar categories={summary.spending} budget={summary.budget} />
+          {summary.trend.length > 0 ? (
+            <NetTrend trend={summary.trend} currentMonth={currentMonth} />
           ) : (
             <p className="text-footnote text-muted">
-              Chưa có khoản chi nào trong {monthName}.
+              Chưa đủ lịch sử để so sánh giữa các tháng.
             </p>
           )}
         </Card>
@@ -171,7 +158,13 @@ function DashboardSkeleton() {
       <section className="pt-6 pb-2">
         <Skeleton className="h-4 w-28" />
         <Skeleton className="mt-2 h-9 w-56" />
-        <Skeleton className="mt-2 h-4 w-48" />
+        <Skeleton className="mt-5 h-4 w-full rounded-full" />
+        <Skeleton className="mt-3 h-4 w-52" />
+        <div className="mt-4 space-y-2.5">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-4" />
+          ))}
+        </div>
       </section>
 
       <div className="mt-4 grid grid-cols-3 gap-2">
@@ -181,15 +174,15 @@ function DashboardSkeleton() {
       </div>
 
       <div className="pt-6">
-        <Skeleton className="h-6 w-40" />
+        <Skeleton className="h-6 w-36" />
         <Card className="mt-3">
-          <Skeleton className="h-6 w-36" />
-          <Skeleton className="mt-3 h-3 w-full rounded-full" />
-          <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2.5">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-4" />
+          <Skeleton className="h-28" />
+          <div className="mt-2 flex gap-1.5">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-4 flex-1" />
             ))}
           </div>
+          <Skeleton className="mt-3 h-4 w-full" />
         </Card>
       </div>
 

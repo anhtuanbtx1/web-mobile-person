@@ -124,6 +124,14 @@
      rather than competing with the four real series, and it is the only slot
      exempt from the categorical chroma floor. */
   --ui-cat-other: var(--color-neutral-500);
+
+  /* Diverging poles for net-over-time. Deliberately NOT drawn from the
+     categorical set: polarity is a direction, not an identity, and reusing
+     cat-1/cat-2 would give one hue two meanings on a single screen.
+     oklch(0.52 0.15 255) / oklch(0.52 0.19 22), validated as a pair:
+     worst ΔE 22.0 (protan), normal 30.5, both ≥3:1. */
+  --ui-trend-up: #1f68bc;
+  --ui-trend-down: #be2132;
 }
 
 .dark {
@@ -161,6 +169,11 @@
   --ui-cat-3: #9074e9;
   --ui-cat-4: #d4599b;
   --ui-cat-other: var(--color-neutral-400);
+
+  /* Re-stepped for the dark band, not lightened from the light pair.
+     Validated: worst ΔE 21.1 (protan), normal 27.9, both ≥3:1. */
+  --ui-trend-up: #5294e6;
+  --ui-trend-down: #e1595b;
 }
 
 /* Expose the semantic layer as Tailwind utilities: bg-surface, text-muted… */
@@ -191,6 +204,8 @@
   --color-cat-3: var(--ui-cat-3);
   --color-cat-4: var(--ui-cat-4);
   --color-cat-other: var(--ui-cat-other);
+  --color-trend-up: var(--ui-trend-up);
+  --color-trend-down: var(--ui-trend-down);
 }
 
 /* ==========================================================================

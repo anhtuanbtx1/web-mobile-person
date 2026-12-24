@@ -23,11 +23,17 @@ response:
         "income": 24500000,
         "expense": 13000000,
         "net": 11500000,
-        "budget": 15000000,
         "transaction_count": 5,
         "pending_count": 0,
         "spending": [
           { "category_id": "cat-an-uong", "label": "Ăn uống", "amount": 3000000, "slot": 1 },
           { "category_id": "cat-hoa-don", "label": "Hóa đơn", "amount": 10000000, "slot": 2 }
+        ],
+        "trend": [
+          { "month": "2026-07", "income": 0, "expense": 16900000, "net": -16900000 },
+          { "month": "2026-08", "income": 5000000, "expense": 24900000, "net": -19900000 },
+          { "month": "2026-09", "income": 26000000, "expense": 9780000, "net": 16220000 },
+          { "month": "2026-10", "income": 24500000, "expense": 8700000, "net": 15800000 },
+          { "month": "2026-12", "income": 24500000, "expense": 13000000, "net": 11500000 }
         ]
       }

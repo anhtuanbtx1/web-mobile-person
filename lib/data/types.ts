@@ -44,6 +44,19 @@ export type Period = {
   label: string;
 };
 
+/**
+ * One month of history. Upstream only emits a point for months that had
+ * activity, so the series can have gaps — it must not be drawn as a
+ * continuous line.
+ */
+export type TrendPoint = {
+  /** `YYYY-MM`, Vietnam calendar. */
+  month: string;
+  income: number;
+  expense: number;
+  net: number;
+};
+
 export type Summary = {
   period: Period;
   currency: "VND";
@@ -54,12 +67,12 @@ export type Summary = {
    * exposes no opening figure, so an all-time balance cannot be derived.
    */
   net: number;
-  /** Local setting, not upstream data. */
-  budget: number;
   transaction_count: number;
   pending_count: number;
   /** Expense categories only, fixed order, zero-amount ones omitted. */
   spending: SpendingSlice[];
+  /** Ascending by month. Covers whatever history upstream exposes, not the period. */
+  trend: TrendPoint[];
 };
 
 export type ListQuery = {

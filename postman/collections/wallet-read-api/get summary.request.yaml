@@ -46,6 +46,21 @@ scripts:
         );
       });
 
+      // The trend feeds a strip read left to right in time, and the column
+      // marked "this month" is found by matching the period.
+      pm.test("trend is ascending and internally consistent", () => {
+        const months = s.trend.map((p) => p.month);
+        pm.expect(months).to.deep.equal([...months].sort());
+        s.trend.forEach((p) => {
+          pm.expect(p.month).to.match(/^\d{4}-\d{2}$/);
+          pm.expect(p.net).to.equal(p.income - p.expense);
+        });
+      });
+
+      pm.test("the requested month is in the trend", () => {
+        pm.expect(s.trend.map((p) => p.month)).to.include(s.period.to.slice(0, 7));
+      });
+
       if (s.spending.length) {
         pm.collectionVariables.set("category_id", s.spending[0].category_id);
       }

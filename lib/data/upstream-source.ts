@@ -7,6 +7,7 @@ import type {
   SpendingSlice,
   Summary,
   Transaction,
+  TrendPoint,
   WalletSource,
 } from "./types";
 
@@ -24,9 +25,6 @@ const BASE =
   "https://management-portal-sooty.vercel.app/api/wallet/dashboard";
 
 const TIMEOUT_MS = 8_000;
-
-/** Local setting — upstream has no concept of a budget. */
-export const MONTHLY_BUDGET = Number(process.env.MONTHLY_BUDGET ?? 15_000_000);
 
 export class UpstreamError extends Error {
   constructor(message: string, readonly status?: number) {
@@ -56,6 +54,14 @@ type UpstreamTransaction = {
   status: string;
 };
 
+type UpstreamTrendPoint = {
+  month: string;
+  income: number;
+  expense: number;
+  net: number;
+  transactionCount: number;
+};
+
 type UpstreamPayload = {
   success: boolean;
   message?: string;
@@ -70,6 +76,7 @@ type UpstreamPayload = {
     };
     topCategories: UpstreamCategory[];
     recentTransactions: UpstreamTransaction[];
+    monthlyTrend?: UpstreamTrendPoint[];
   };
 };
 
@@ -168,16 +175,27 @@ function toSummary(data: UpstreamPayload["data"], period: Period): Summary {
       slot: slots.get(c.categoryId) ?? "other",
     }));
 
+  // Upstream sends the trend newest-first; a chart reads left-to-right in
+  // time, so it is reversed once here rather than in every consumer.
+  const trend: TrendPoint[] = (data.monthlyTrend ?? [])
+    .map((p) => ({
+      month: p.month,
+      income: Math.round(p.income),
+      expense: Math.round(p.expense),
+      net: Math.round(p.net),
+    }))
+    .sort((a, b) => a.month.localeCompare(b.month));
+
   return {
     period,
     currency: "VND",
     income: Math.round(data.summary.totalIncome),
     expense: Math.round(data.summary.totalExpense),
     net: Math.round(data.summary.netBalance),
-    budget: MONTHLY_BUDGET,
     transaction_count: data.summary.totalTransactions,
     pending_count: data.summary.pendingTransactions,
     spending,
+    trend,
   };
 }
 

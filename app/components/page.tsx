@@ -1,6 +1,15 @@
 "use client";
 
-import { Bell, CreditCard, Trash2, User } from "lucide-react";
+import {
+  Bell,
+  CreditCard,
+  NotebookPen,
+  SlidersHorizontal,
+  Trash2,
+  User,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { AppBar } from "@/components/shell/app-bar";
 import { Screen, Section } from "@/components/shell/screen";
@@ -13,6 +22,37 @@ import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+
+/**
+ * The feature menu. Kept as data rather than markup so adding a screen is one
+ * row here, and every entry points at a route that actually exists — a menu
+ * item that 404s is worse than no menu item.
+ */
+const FEATURES: {
+  icon: LucideIcon;
+  title: string;
+  subtitle: string;
+  href: string;
+}[] = [
+  {
+    icon: UserRound,
+    title: "Tài khoản",
+    subtitle: "Thông tin cá nhân và liên hệ",
+    href: "/account",
+  },
+  {
+    icon: SlidersHorizontal,
+    title: "Cấu hình",
+    subtitle: "Giao diện, cỡ chữ, thiết bị",
+    href: "/settings",
+  },
+  {
+    icon: NotebookPen,
+    title: "Ghi chú",
+    subtitle: "Lý do đằng sau mỗi khoản chi",
+    href: "/notes",
+  },
+];
 
 export default function Home() {
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -39,6 +79,25 @@ export default function Home() {
           vùng chạm 44&nbsp;px, cả hai giao diện sáng tối và thang chữ. Dưới đây
           là những thành phần có sẵn.
         </p>
+
+        <Section
+          title="Menu tính năng"
+          description="Mỗi dòng là một màn hình thật — cả dòng là vùng chạm, chevron báo rằng nó sẽ đẩy sang trang mới."
+        >
+          <nav aria-label="Tính năng">
+            <List>
+              {FEATURES.map(({ icon: Icon, title, subtitle, href }) => (
+                <ListItem
+                  key={href}
+                  leading={<Icon className="size-[1.125rem]" aria-hidden="true" />}
+                  title={title}
+                  subtitle={subtitle}
+                  href={href}
+                />
+              ))}
+            </List>
+          </nav>
+        </Section>
 
         <Section
           title="Nút"
@@ -106,9 +165,11 @@ export default function Home() {
           <List>
             <ListItem
               leading={<User className="size-[1.125rem]" aria-hidden="true" />}
-              title="Tài khoản"
+              // Not "Tài khoản": that title now belongs to the feature menu
+              // above, and two identical rows on one page would read as a bug.
+              title="Hồ sơ cá nhân"
               subtitle="thinhhq4@fpt.com"
-              href="/settings"
+              href="/account"
             />
             <ListItem
               leading={<CreditCard className="size-[1.125rem]" aria-hidden="true" />}

@@ -1,8 +1,7 @@
 "use client";
 
 import {
-  ArrowDownLeft,
-  ArrowUpRight,
+  Minus,
   Plus,
   QrCode,
   RefreshCw,
@@ -239,13 +238,15 @@ function TxnGroup({
                 aria-hidden="true"
                 className={cn(
                   "grid size-9 shrink-0 place-items-center rounded-full",
-                  incoming ? "bg-success/12 text-success" : "bg-surface-sunken text-muted",
+                  incoming ? "bg-success/12 text-success" : "bg-danger/12 text-danger",
                 )}
               >
+                {/* A lone +/− stroke reads thin next to the glyphs around it,
+                    so it is drawn heavier than lucide's default 2. */}
                 {incoming ? (
-                  <ArrowDownLeft className="size-[1.125rem]" />
+                  <Plus className="size-[1.125rem]" strokeWidth={2.5} />
                 ) : (
-                  <ArrowUpRight className="size-[1.125rem]" />
+                  <Minus className="size-[1.125rem]" strokeWidth={2.5} />
                 )}
               </span>
 

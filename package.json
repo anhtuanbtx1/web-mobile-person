@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test:api": "node scripts/test-api.mjs"
+    "test:api": "node scripts/test-api.mjs",
+    "test:accounts": "node scripts/test-bank-accounts.mjs",
+    "mock:accounts": "node scripts/mock-bank-accounts.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

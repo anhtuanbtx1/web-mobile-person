@@ -1,11 +1,12 @@
 "use client";
 
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, ChevronDown } from "lucide-react";
 import {
   forwardRef,
   useId,
   type InputHTMLAttributes,
   type ReactNode,
+  type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
 import { cn } from "@/lib/cn";
@@ -90,6 +91,60 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         )}
         {...props}
       />
+    </FieldShell>
+  );
+});
+
+type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
+  label: string;
+  hint?: string;
+  error?: string;
+  options: { value: string; label: string }[];
+};
+
+/**
+ * A native `<select>`. On a phone this opens the platform's own picker —
+ * a wheel on iOS, a dialog on Android — which no custom listbox matches for
+ * one-handed use, and it comes with keyboard support and type-ahead free.
+ *
+ * The chevron is painted beside it rather than by the UA: `appearance-none`
+ * is needed anyway to make the control match Input's height and border.
+ */
+export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
+  { label, hint, error, options, className, id, ...props },
+  ref,
+) {
+  const autoId = useId();
+  const fieldId = id ?? autoId;
+
+  return (
+    <FieldShell label={label} hint={hint} error={error} htmlFor={fieldId}>
+      <div className="relative">
+        <select
+          ref={ref}
+          id={fieldId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(fieldId, hint, error)}
+          className={cn(
+            CONTROL,
+            // pr-10 keeps the longest option clear of the chevron.
+            "h-11 appearance-none pr-10",
+            error ? "border-danger focus-visible:outline-danger" : "border-border-strong",
+            className,
+          )}
+          {...props}
+        >
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted"
+        />
+      </div>
     </FieldShell>
   );
 });

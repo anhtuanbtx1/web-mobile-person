@@ -1,0 +1,443 @@
+openapi: 3.1.0
+
+info:
+  title: Wallet Bank Accounts — requested upstream API
+  version: 1.0.0-draft
+  description: >-
+    **This is a request, not a description of something that exists.** The
+    mobile wallet client needs somewhere to read and write the owner's bank
+    accounts; management-portal owns the database, so this file specifies
+    exactly what the client will call and what it expects back, so that side
+    can design its tables and ship the endpoints.
+
+
+    Conventions here deliberately match the dashboard endpoint already live at
+    `/api/wallet/dashboard`, so one adapter can serve both:
+
+
+    * every response is wrapped in `{ success, message?, data }`, and
+      `success: false` is honoured even on HTTP 200;
+    * field names are camelCase;
+    * money is **whole đồng as an integer** — no decimals, no strings, no
+      minor units. 18420000 means 18.420.000 ₫;
+    * timestamps are RFC 3339 with an offset.
+
+
+    ## What the client does with this
+
+    The account screen lists every account and sums `balance` across them for
+    its headline figure. It does not paginate: a person has a handful of
+    accounts, so `GET` returns all of them and the client sums the list it was
+    given. If pagination were added later the headline total would silently
+    become the total of one page.
+
+
+    ## Three rules the database should enforce, not the client
+
+    1. **`accountNumber` is unique per bank.** Two rows with the same
+       `bankCode` + `accountNumber` are the same account. Reject the second
+       with 409 rather than storing a duplicate.
+    2. **At most one account has `isPrimary: true`.** When a create or update
+       sets it, clear the flag on the previous one in the same transaction.
+       Leaving this to the client guarantees two primaries the first time two
+       devices save at once.
+    3. **`balanceUpdatedAt` is set by the server**, on write, from its own
+       clock — never taken from the request body. It is what lets the client
+       say how stale a hand-entered balance is, which is worthless if the
+       client can backdate it.
+
+servers:
+  - url: https://management-portal-sooty.vercel.app
+    description: The service that already serves /api/wallet/dashboard
+
+paths:
+  /api/wallet/bank-accounts:
+    get:
+      summary: List the owner's bank accounts
+      description: >-
+        Returns every account, including closed ones, so the client can decide
+        what to show. Ordering is the server's; the client re-sorts for
+        display and does not depend on it.
+      responses:
+        "200":
+          description: The full list. An owner with no accounts gets `[]`, not 404.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    required: [accounts]
+                    properties:
+                      accounts:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/BankAccount"
+              examples:
+                three_accounts:
+                  value:
+                    success: true
+                    data:
+                      accounts:
+                        - id: acc-01HQ8F3K2M
+                          bankCode: TCB
+                          bankName: Techcombank
+                          accountNumber: "19036854214291"
+                          accountHolder: HOANG QUOC THINH
+                          accountType: payment
+                          balance: 18420000
+                          currency: VND
+                          isPrimary: true
+                          status: active
+                          balanceUpdatedAt: "2026-12-27T09:12:00+07:00"
+                          createdAt: "2026-08-14T10:02:11+07:00"
+                          updatedAt: "2026-12-27T09:12:00+07:00"
+                        - id: acc-01HQ8F3K2N
+                          bankCode: VCB
+                          bankName: Vietcombank
+                          accountNumber: "0071000477735"
+                          accountHolder: HOANG QUOC THINH
+                          accountType: payment
+                          balance: 6150000
+                          currency: VND
+                          isPrimary: false
+                          status: active
+                          balanceUpdatedAt: "2026-12-20T20:40:00+07:00"
+                          createdAt: "2026-08-14T10:05:02+07:00"
+                          updatedAt: "2026-12-20T20:40:00+07:00"
+                        - id: acc-01HQ8F3K2P
+                          bankCode: MB
+                          bankName: MB Bank
+                          accountNumber: "096123400812"
+                          accountHolder: HOANG QUOC THINH
+                          accountType: savings
+                          balance: 95000000
+                          currency: VND
+                          isPrimary: false
+                          status: active
+                          balanceUpdatedAt: "2026-12-01T08:00:00+07:00"
+                          createdAt: "2026-09-02T14:21:40+07:00"
+                          updatedAt: "2026-12-01T08:00:00+07:00"
+                empty:
+                  summary: No accounts yet
+                  value:
+                    success: true
+                    data:
+                      accounts: []
+
+    post:
+      summary: Add a bank account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BankAccountInput"
+            examples:
+              new_account:
+                value:
+                  bankCode: ACB
+                  bankName: ACB
+                  accountNumber: "268135790"
+                  accountHolder: HOANG QUOC THINH
+                  accountType: payment
+                  balance: 2500000
+                  isPrimary: false
+      responses:
+        "201":
+          $ref: "#/components/responses/SingleAccount"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "409":
+          $ref: "#/components/responses/Duplicate"
+
+  /api/wallet/bank-accounts/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The `id` returned by the list or create call.
+
+    patch:
+      summary: Update an account
+      description: >-
+        Partial update — only the keys present are changed. The common case is
+        the owner correcting a balance, which must also move
+        `balanceUpdatedAt` forward.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BankAccountPatch"
+            examples:
+              correct_the_balance:
+                value:
+                  balance: 17900000
+              make_it_primary:
+                value:
+                  isPrimary: true
+      responses:
+        "200":
+          $ref: "#/components/responses/SingleAccount"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Duplicate"
+
+    delete:
+      summary: Remove an account
+      description: >-
+        A soft delete (`status: closed`) is fine and probably better, as long
+        as the row stops appearing in the list. Deleting the only primary
+        account must not leave the set with no primary — promote another or
+        leave none, but say which in the response.
+      responses:
+        "200":
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success]
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  message:
+                    type: string
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  responses:
+    SingleAccount:
+      description: >-
+        The stored row, including the id and timestamps the server generated.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, data]
+            properties:
+              success:
+                type: boolean
+                const: true
+              message:
+                type: string
+              data:
+                $ref: "#/components/schemas/BankAccount"
+
+    ValidationError:
+      description: >-
+        The body failed validation. Please name the offending fields — a bare
+        "Invalid input" forces the client to show a message that helps nobody.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Failure"
+          example:
+            success: false
+            message: Dữ liệu không hợp lệ.
+            errors:
+              - field: accountNumber
+                message: Chỉ được chứa chữ số.
+              - field: balance
+                message: Phải là số nguyên không âm.
+
+    Duplicate:
+      description: An account with this `bankCode` + `accountNumber` already exists.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Failure"
+          example:
+            success: false
+            message: Tài khoản này đã tồn tại.
+
+    NotFound:
+      description: No account with that id.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Failure"
+          example:
+            success: false
+            message: Không tìm thấy tài khoản.
+
+  schemas:
+    BankAccount:
+      type: object
+      required:
+        - id
+        - bankCode
+        - bankName
+        - accountNumber
+        - accountType
+        - balance
+        - currency
+        - isPrimary
+        - status
+        - balanceUpdatedAt
+      properties:
+        id:
+          type: string
+          description: Server-generated, opaque to the client, stable forever.
+          example: acc-01HQ8F3K2M
+        bankCode:
+          type: string
+          description: >-
+            Short stable key for the bank. The client keys its bank logo off
+            this, so it must not change when `bankName` is re-spelled.
+          example: TCB
+        bankName:
+          type: string
+          description: Display name, rendered as-is. The client has no lookup table.
+          example: Techcombank
+        accountNumber:
+          type: string
+          pattern: '^[0-9]{6,20}$'
+          description: >-
+            **Digits only, as a string.** A string because leading zeros are
+            significant — `0071000477735` is not the number 71000477735 — and
+            because some are longer than a JS integer holds exactly. The
+            client groups them in fours for display; send them unformatted.
+          example: "19036854214291"
+        accountHolder:
+          type: string
+          description: Name on the account, usually upper-case and unaccented.
+          example: HOANG QUOC THINH
+        accountType:
+          type: string
+          enum: [payment, savings, credit]
+          description: >-
+            An enum, not free Vietnamese text: the client picks the label and
+            the icon from it, and a typo in prose would silently fall through
+            to a default. Vietnamese is the client's job — payment "Thanh
+            toán", savings "Tiết kiệm", credit "Tín dụng".
+        balance:
+          type: integer
+          description: >-
+            Whole đồng. For `credit`, this is the amount owed as a positive
+            number — the client renders the sign. Can be 0.
+          example: 18420000
+        currency:
+          type: string
+          const: VND
+          description: >-
+            Present so the client never has to assume. Only VND is supported
+            today; if that ever changes, the client must be told before the
+            data does.
+        isPrimary:
+          type: boolean
+          description: At most one true across the whole set. Enforced server-side.
+        status:
+          type: string
+          enum: [active, closed]
+        balanceUpdatedAt:
+          type: string
+          format: date-time
+          description: >-
+            When the balance last changed. Set by the server, ignored if sent
+            in a request body. The client shows "cập nhật 3 ngày trước" from
+            this, so a hand-entered figure is never mistaken for a live one.
+          example: "2026-12-27T09:12:00+07:00"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    BankAccountInput:
+      type: object
+      additionalProperties: false
+      required: [bankCode, bankName, accountNumber, accountType, balance]
+      description: >-
+        What the client sends on create. Note what is absent: `id`,
+        `currency`, `status`, and all three timestamps are the server's to
+        set, so the client cannot forge them.
+      properties:
+        bankCode:
+          type: string
+          minLength: 2
+          maxLength: 12
+        bankName:
+          type: string
+          minLength: 1
+          maxLength: 64
+        accountNumber:
+          type: string
+          pattern: '^[0-9]{6,20}$'
+        accountHolder:
+          type: string
+          maxLength: 64
+        accountType:
+          type: string
+          enum: [payment, savings, credit]
+        balance:
+          type: integer
+          minimum: 0
+        isPrimary:
+          type: boolean
+          default: false
+
+    BankAccountPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Every key optional; an empty body is a 400, not a no-op.
+      properties:
+        bankCode:
+          type: string
+        bankName:
+          type: string
+        accountNumber:
+          type: string
+          pattern: '^[0-9]{6,20}$'
+        accountHolder:
+          type: string
+        accountType:
+          type: string
+          enum: [payment, savings, credit]
+        balance:
+          type: integer
+          minimum: 0
+        isPrimary:
+          type: boolean
+        status:
+          type: string
+          enum: [active, closed]
+
+    Failure:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+          description: Shown to the user, so write it in Vietnamese.
+        errors:
+          type: array
+          description: Per-field detail, so the form can mark the right input.
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string

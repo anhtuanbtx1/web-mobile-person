@@ -16,9 +16,10 @@ app/
   globals.css        All design tokens + the mobile correctness floor
   layout.tsx         Viewport, theme-color, font, skip link, tab bar
   page.tsx           Wallet dashboard — loads from the read API
-  api/               summary + transactions routes
+  api/               summary + transactions + bank-accounts routes
+  account/           Bank accounts — list and add
   components/        Component gallery — the live reference
-  search/, settings/
+  notes/, search/, settings/
 components/
   shell/             AppBar, TabBar, Screen, Section
   ui/                Button, Field, Card, List, Badge, Switch, Skeleton, Sheet
@@ -90,7 +91,7 @@ You do not need to repeat any of these in a screen.
 - `Sheet` is built on `<dialog>`, so Escape, the focus trap, the top layer, and
   background inertness are the platform's job, not ours.
 
-## Read API
+## API
 
 The UI loads everything over HTTP — no component reads a data source
 directly. The contract is [api/openapi.yaml](api/openapi.yaml); the runnable
@@ -100,10 +101,14 @@ version is `postman/collections/wallet-read-api/`.
 | --- | --- |
 | `GET /api/summary?month=YYYY-MM` | Income, expense, net, spending by category, and net per month. Defaults to the current Vietnam month. |
 | `GET /api/transactions?limit=&cursor=&direction=&category_id=&from=&to=` | One page of transactions, newest first. |
+| `GET /api/bank-accounts` | The owner's bank accounts. Not paginated. |
+| `POST /api/bank-accounts` | Add one. `409` if that bank already has that number. |
+| `PATCH`/`DELETE /api/bank-accounts/{id}` | Update or remove one. |
 
 ```bash
 npm run dev
 npm run test:api        # 39 contract checks against the live source
+npm run test:accounts   # 26 checks; spawns its own mock upstream
 postman collection run "postman/collections/wallet-read-api"
 ```
 
@@ -117,6 +122,30 @@ with `WALLET_API_URL`.
 It is proxied rather than called from the browser because the upstream sends
 no `Access-Control-Allow-Origin`, so a direct fetch from our origin is
 blocked. Proxying also keeps our contract stable if theirs moves.
+
+### Bank accounts are specified, not yet deployed
+
+The account screen needs somewhere to read and write accounts, and
+management-portal owns the database. The request to that team is
+[api/bank-accounts.upstream.yaml](api/bank-accounts.upstream.yaml) — the
+endpoints, every field, and the three rules their database should enforce
+rather than trusting a client with (unique number per bank, at most one
+primary, server-set `balanceUpdatedAt`).
+
+Until those endpoints exist, `/api/bank-accounts` answers **501
+`not_implemented`** with a message naming where the gap is. That is
+deliberately not a 502: retrying will not help.
+
+To work on the screen meanwhile, run the reference implementation of that
+spec and point the app at it:
+
+```bash
+npm run mock:accounts   # :4000, in-memory, resets on restart
+BANK_ACCOUNTS_API_URL=http://localhost:4000/api/wallet/bank-accounts npm run dev
+```
+
+The mock implements all three rules, so it is also the clearest answer to
+"what should 'at most one primary' actually do".
 
 ### Three things that are not obvious
 

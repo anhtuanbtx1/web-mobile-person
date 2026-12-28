@@ -1,11 +1,18 @@
 openapi: 3.1.0
 
 info:
-  title: Wallet Read API
-  version: 2.0.0
+  title: Wallet API
+  version: 2.1.0
   description: |
-    Read-only endpoints the wallet UI loads from. This service owns no data —
-    it proxies and normalizes the management-portal wallet dashboard.
+    Endpoints the wallet UI loads from. This service owns no data — it proxies
+    and normalizes management-portal: the wallet dashboard it reads, and the
+    bank-account registry it reads and writes.
+
+    `/api/bank-accounts` depends on upstream endpoints that are **specified
+    but not yet deployed** — the request to that team is
+    `api/bank-accounts.upstream.yaml`. Until they ship, those paths answer
+    `501 not_implemented`, which is deliberately not a `502`: retrying will
+    not help, the fix is a deployment.
 
     ## Amounts are whole đồng
 
@@ -209,8 +216,176 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/bank-accounts:
+    get:
+      summary: List the owner's bank accounts
+      description: >-
+        Every account, including closed ones; the UI filters to `active` and
+        sums `balance` across what it shows. Not paginated — a person has a
+        handful of accounts, and a paged total would be the total of a page.
+      responses:
+        "200":
+          description: The list.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BankAccount"
+              example:
+                data:
+                  - id: acc-0001
+                    bank_code: TCB
+                    bank_name: Techcombank
+                    account_number: "19036854214291"
+                    account_holder: HOANG QUOC THINH
+                    account_type: payment
+                    balance: 18420000
+                    currency: VND
+                    is_primary: true
+                    status: active
+                    balance_updated_at: "2026-12-27T09:12:00+07:00"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+        "502":
+          $ref: "#/components/responses/UpstreamUnavailable"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    post:
+      summary: Add a bank account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BankAccountInput"
+      responses:
+        "201":
+          $ref: "#/components/responses/OneAccount"
+        "400":
+          $ref: "#/components/responses/InvalidBody"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+        "502":
+          $ref: "#/components/responses/UpstreamUnavailable"
+
+  /api/bank-accounts/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+
+    patch:
+      summary: Update an account
+      description: >-
+        Partial — only the keys present change. An empty body is a 400, not a
+        successful no-op.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BankAccountPatch"
+      responses:
+        "200":
+          $ref: "#/components/responses/OneAccount"
+        "400":
+          $ref: "#/components/responses/InvalidBody"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+    delete:
+      summary: Remove an account
+      responses:
+        "200":
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [id]
+                    properties:
+                      id:
+                        type: string
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   responses:
+    OneAccount:
+      description: The stored account.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                $ref: "#/components/schemas/BankAccount"
+
+    InvalidBody:
+      description: The request body failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: invalid_body
+              message: Dữ liệu không hợp lệ.
+              details:
+                - field: account_number
+                  message: Chỉ được chứa 6–20 chữ số.
+
+    Conflict:
+      description: An account with this bank and number already exists.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: conflict
+              message: Tài khoản này đã tồn tại.
+
+    NotFound:
+      description: No account with that id.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+    NotImplemented:
+      description: >-
+        The upstream bank-accounts endpoints are specified but not deployed.
+        Distinguished from 502 because retrying will not help — the fix is a
+        deployment.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: not_implemented
+              message: >-
+                Dịch vụ tài khoản ngân hàng chưa được triển khai phía
+                management-portal.
+
     InvalidQuery:
       description: A query parameter is malformed or out of range.
       content:
@@ -446,6 +621,115 @@ components:
           type: integer
           description: '`income − expense` for that month. Can be negative.'
 
+    BankAccount:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - bank_code
+        - bank_name
+        - account_number
+        - account_holder
+        - account_type
+        - balance
+        - currency
+        - is_primary
+        - status
+        - balance_updated_at
+      properties:
+        id:
+          type: string
+        bank_code:
+          type: string
+          description: Stable key for the bank; safe to hang an icon off.
+        bank_name:
+          type: string
+        account_number:
+          type: string
+          pattern: '^[0-9]{6,20}$'
+          description: >-
+            Digits only, as a string — leading zeros are significant and some
+            are longer than a JS number holds exactly. Sent unformatted; the
+            UI groups them in fours.
+        account_holder:
+          type: [string, "null"]
+        account_type:
+          type: string
+          enum: [payment, savings, credit]
+        balance:
+          type: integer
+          description: Whole đồng. For `credit`, the amount owed, positive.
+        currency:
+          type: string
+          const: VND
+        is_primary:
+          type: boolean
+          description: At most one across the set; enforced upstream.
+        status:
+          type: string
+          enum: [active, closed]
+        balance_updated_at:
+          type: string
+          format: date-time
+          description: >-
+            Server-set. The UI renders "cập nhật 3 ngày trước" from it, so a
+            hand-entered figure is never read as live.
+
+    BankAccountInput:
+      type: object
+      additionalProperties: false
+      required: [bank_code, bank_name, account_number, account_type, balance]
+      properties:
+        bank_code:
+          type: string
+          minLength: 2
+          maxLength: 12
+        bank_name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        account_number:
+          type: string
+          pattern: '^[0-9]{6,20}$'
+        account_holder:
+          type: string
+          maxLength: 64
+        account_type:
+          type: string
+          enum: [payment, savings, credit]
+        balance:
+          type: integer
+          minimum: 0
+        is_primary:
+          type: boolean
+
+    BankAccountPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Every key optional; an empty body is a 400.
+      properties:
+        bank_code:
+          type: string
+        bank_name:
+          type: string
+        account_number:
+          type: string
+          pattern: '^[0-9]{6,20}$'
+        account_holder:
+          type: string
+        account_type:
+          type: string
+          enum: [payment, savings, credit]
+        balance:
+          type: integer
+          minimum: 0
+        is_primary:
+          type: boolean
+        status:
+          type: string
+          enum: [active, closed]
+
     Error:
       type: object
       additionalProperties: false
@@ -460,8 +744,11 @@ components:
               type: string
               enum:
                 - invalid_query
+                - invalid_body
                 - not_found
+                - conflict
                 - upstream_unavailable
+                - not_implemented
                 - internal_error
             message:
               type: string

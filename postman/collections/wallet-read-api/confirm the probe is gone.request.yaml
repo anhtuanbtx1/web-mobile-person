@@ -1,0 +1,41 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/bank-accounts'
+order: 7600
+headers:
+  - key: Accept
+    value: application/json
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.collectionVariables.get("probe_account_id")) {
+        throw new Error("Run 'remove the probe account' first — this verifies it.");
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // A separate request rather than a pm.sendRequest inside the delete's
+      // own script: a nested call runs outside the runner's assertion
+      // lifecycle, so its result is reported but not actually enforced.
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+
+      const id = pm.collectionVariables.get("probe_account_id");
+      const row = pm.response.json().data.find((a) => a.id === id);
+
+      // Upstream soft-deletes, so the row survives as "closed" and the
+      // client filters it out. A hard delete satisfies this too.
+      pm.test("the probe account is no longer active", () => {
+        if (row) pm.expect(row.status).to.equal("closed");
+      });
+
+      pm.test("no active account carries the probe number", () => {
+        const number = pm.collectionVariables.get("probe_account_number");
+        const stray = pm.response
+          .json()
+          .data.filter((a) => a.account_number === number && a.status === "active");
+        pm.expect(stray.length, "a probe account was left behind").to.equal(0);
+      });
+
+      pm.collectionVariables.set("probe_account_id", "");
+      pm.collectionVariables.set("probe_stamped_at", "");

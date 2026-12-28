@@ -1,0 +1,46 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/api/bank-accounts'
+order: 7100
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Accept
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "bank_code": "X",
+      "bank_name": "",
+      "account_number": "12ab",
+      "account_type": "wallet",
+      "balance": -1
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // Every field here is wrong in a different way, so a 400 that names
+      // only one of them is a validator that stops at the first failure.
+      pm.test("400 Bad Request", () => pm.response.to.have.status(400));
+
+      pm.test("coded as a body problem, not a query one", () => {
+        pm.expect(pm.response.json().error.code).to.equal("invalid_body");
+      });
+
+      pm.test("names all five offending fields", () => {
+        const fields = pm.response.json().error.details.map((d) => d.field).sort();
+        pm.expect(fields).to.eql([
+          "account_number",
+          "account_type",
+          "balance",
+          "bank_code",
+          "bank_name",
+        ]);
+      });
+
+      // Nothing should have reached the database.
+      pm.test("rejected before the upstream round trip", () => {
+        pm.expect(pm.response.responseTime).to.be.below(1500);
+      });

@@ -1,0 +1,37 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/api/bank-accounts'
+order: 7300
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Accept
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "bank_code": "ACB",
+      "bank_name": "ACB",
+      "account_number": "{{probe_account_number}}",
+      "account_type": "payment",
+      "balance": 1
+    }
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.collectionVariables.get("probe_account_id")) {
+        throw new Error("Run 'add a bank account' first — this re-sends its number.");
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // Same bank, same number: the same account. A 201 here means the
+      // uniqueness rule is not in the database, and the list now has a
+      // duplicate that no screen can tell apart.
+      pm.test("409 Conflict", () => pm.response.to.have.status(409));
+
+      pm.test("coded as a conflict, not a validation failure", () => {
+        pm.expect(pm.response.json().error.code).to.equal("conflict");
+      });

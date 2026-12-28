@@ -1,0 +1,21 @@
+$kind: http-request
+method: DELETE
+url: '{{base_url}}/api/bank-accounts/{{probe_account_id}}'
+order: 7500
+headers:
+  - key: Accept
+    value: application/json
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.collectionVariables.get("probe_account_id")) {
+        throw new Error("Nothing to clean up — 'add a bank account' did not run.");
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+
+      // The id is NOT cleared here — the next request needs it to confirm
+      // the deletion actually took. It clears it once it has.

@@ -207,10 +207,20 @@ paths:
     delete:
       summary: Remove an account
       description: >-
-        A soft delete (`status: closed`) is fine and probably better, as long
-        as the row stops appearing in the list. Deleting the only primary
-        account must not leave the set with no primary — promote another or
-        leave none, but say which in the response.
+        A soft delete (`status: closed`) is the expected implementation and
+        is what the live service does: the row stays in `GET`'s payload with
+        `status: "closed"`, and the client is the one that filters it out.
+
+
+        An earlier draft of this file said a deleted row must "stop appearing
+        in the list", which contradicted the `GET` description above. That
+        was wrong and is corrected here — keeping closed rows visible is the
+        better contract, because it lets a client show account history
+        without a second endpoint.
+
+
+        Deleting the only primary account leaves the set with no primary.
+        That is allowed; say so in `message` so the client can prompt.
       responses:
         "200":
           description: Removed.

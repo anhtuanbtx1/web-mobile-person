@@ -1,0 +1,54 @@
+$kind: http-request
+method: PATCH
+url: '{{base_url}}/api/bank-accounts/{{probe_account_id}}'
+order: 7400
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Accept
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "balance": 1235000
+    }
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.collectionVariables.get("probe_account_id")) {
+        throw new Error("Run 'add a bank account' first — it captures the id.");
+      }
+      // The create stamped balance_updated_at a moment ago; a server with
+      // second resolution needs the clock to move before the change shows.
+      const started = Date.now();
+      while (Date.now() - started < 1100) { /* deliberate */ }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+
+      const a = pm.response.json().data;
+      pm.collectionVariables.set("probe_balance_updated_at", a.balance_updated_at);
+
+      pm.test("the new balance was applied", () => {
+        pm.expect(a.balance).to.equal(1235000);
+      });
+
+      // The screen prints "cập nhật 3 ngày trước" from this field, so a
+      // balance that changes without it moving would read as stale forever.
+      // Compared against the stamp the create returned — this payload has no
+      // created_at to compare with, and `> 0` would pass for anything.
+      pm.test("changing the balance moved balance_updated_at", () => {
+        const before = pm.collectionVariables.get("probe_stamped_at");
+        pm.expect(before, "run 'add a bank account' first").to.be.a("string").and.not.empty;
+        pm.expect(new Date(a.balance_updated_at).getTime()).to.be.above(
+          new Date(before).getTime(),
+        );
+      });
+
+      pm.test("the untouched fields are untouched", () => {
+        pm.expect(a.account_number).to.equal(pm.collectionVariables.get("probe_account_number"));
+        pm.expect(a.status).to.equal("active");
+      });

@@ -123,7 +123,7 @@ It is proxied rather than called from the browser because the upstream sends
 no `Access-Control-Allow-Origin`, so a direct fetch from our origin is
 blocked. Proxying also keeps our contract stable if theirs moves.
 
-### Bank accounts are specified, not yet deployed
+### Bank accounts
 
 The account screen needs somewhere to read and write accounts, and
 management-portal owns the database. The request to that team is
@@ -138,12 +138,19 @@ table backing that contract and
 [the smoke test beside it](api/bank-accounts.sqlserver.smoke.sql) shows each
 rule firing. Both were run against SQL Server 2019, not just written.
 
-Until those endpoints exist, `/api/bank-accounts` answers **501
-`not_implemented`** with a message naming where the gap is. That is
-deliberately not a 502: retrying will not help.
+**Those endpoints are now live** and verified against the spec: numbers come
+back as strings with their leading zeros, balances are whole-đồng integers,
+duplicates are a 409, a balance change moves `balance_updated_at` while a
+rename leaves it alone, and promoting one account demotes the previous
+primary. `DELETE` is a soft delete — the row stays in `GET` as
+`status: "closed"` and the client filters it out.
 
-To work on the screen meanwhile, run the reference implementation of that
-spec and point the app at it:
+If they ever go down or get rolled back, `/api/bank-accounts` answers **501
+`not_implemented`** rather than 502: retrying will not help, the fix is a
+deployment.
+
+To work offline, or to test against a store you are free to break, run the
+reference implementation of that spec and point the app at it:
 
 ```bash
 npm run mock:accounts   # :4000, in-memory, resets on restart

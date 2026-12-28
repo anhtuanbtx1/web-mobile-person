@@ -1,0 +1,48 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/api/bank-accounts'
+order: 7200
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Accept
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "bank_code": "ACB",
+      "bank_name": "ACB",
+      "account_number": "{{probe_account_number}}",
+      "account_holder": "POSTMAN PROBE - SE XOA",
+      "account_type": "payment",
+      "balance": 1234000,
+      "is_primary": false
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("201 Created", () => pm.response.to.have.status(201));
+
+      const a = pm.response.json().data;
+      pm.collectionVariables.set("probe_account_id", a.id);
+      // The later patch compares against this to prove the stamp moved.
+      pm.collectionVariables.set("probe_stamped_at", a.balance_updated_at);
+
+      pm.test("the server generated the id", () => {
+        pm.expect(a.id).to.be.a("string").and.not.empty;
+      });
+
+      // These four are the server's to set. Getting them back proves the
+      // client was not trusted with them.
+      pm.test("the server set the fields the client cannot", () => {
+        pm.expect(a.currency).to.equal("VND");
+        pm.expect(a.status).to.equal("active");
+        pm.expect(a.balance_updated_at).to.match(/(Z|[+-]\d{2}:\d{2})$/);
+      });
+
+      pm.test("what was sent is what was stored", () => {
+        pm.expect(a.account_number).to.equal(pm.collectionVariables.get("probe_account_number"));
+        pm.expect(a.balance).to.equal(1234000);
+      });

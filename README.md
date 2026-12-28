@@ -132,6 +132,12 @@ endpoints, every field, and the three rules their database should enforce
 rather than trusting a client with (unique number per bank, at most one
 primary, server-set `balanceUpdatedAt`).
 
+If that team is on SQL Server,
+[api/bank-accounts.sqlserver.sql](api/bank-accounts.sqlserver.sql) is a
+table backing that contract and
+[the smoke test beside it](api/bank-accounts.sqlserver.smoke.sql) shows each
+rule firing. Both were run against SQL Server 2019, not just written.
+
 Until those endpoints exist, `/api/bank-accounts` answers **501
 `not_implemented`** with a message naming where the gap is. That is
 deliberately not a 502: retrying will not help.

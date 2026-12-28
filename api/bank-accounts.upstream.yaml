@@ -32,6 +32,14 @@ info:
     become the total of one page.
 
 
+    ## If you are on SQL Server
+
+    `api/bank-accounts.sqlserver.sql` is a suggested table for this contract,
+    and `api/bank-accounts.sqlserver.smoke.sql` proves each rule below
+    actually fires. Both were run against SQL Server 2019 (LocalDB), not just
+    written. Rename anything; the column-to-field mapping is in the comments.
+
+
     ## Three rules the database should enforce, not the client
 
     1. **`accountNumber` is unique per bank.** Two rows with the same

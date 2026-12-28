@@ -22,7 +22,8 @@ app/
   notes/, search/, settings/
 components/
   shell/             AppBar, TabBar, Screen, Section
-  ui/                Button, Field, Card, List, Badge, Switch, Skeleton, Sheet
+  ui/                Button, Field, Card, List, Badge, Switch, Skeleton,
+                     Sheet, BankLogo
   charts/            IncomeAllocation, NetTrend
   theme/             Flash-free theme boot, toggle, useTheme
 lib/
@@ -159,6 +160,30 @@ BANK_ACCOUNTS_API_URL=http://localhost:4000/api/wallet/bank-accounts npm run dev
 
 The mock implements all three rules, so it is also the clearest answer to
 "what should 'at most one primary' actually do".
+
+### Bank logos
+
+78 Vietnamese bank marks from [vnlogos](https://www.npmjs.com/package/vnlogos),
+living as static SVGs in `public/logos/banks/`. Only the `-round` variant of
+each is kept: it carries its own white disc, so a dark wordmark cannot
+vanish against a dark surface, and recolouring someone's logo is not ours
+to do. One variant per bank is 737 KB rather than 2 MB.
+
+Static files rather than generated components because `bank_code` arrives
+from the API and can be any of the 78 — importing components would bundle
+all of them to render three.
+
+```bash
+npm run logos:sync    # refetch, drop non-round variants, check lib/banks.ts
+npm run logos:check   # has a newer vnlogos changed a logo we shipped?
+```
+
+`logos:sync` fails if `lib/banks.ts` drifts from the folder, in either
+direction, *and* if a picker entry's code resolves to no logo. That last
+check exists because the first version of this list invented `VTB` for
+VietinBank, whose id is `ctg`, and the only symptom was a generic icon.
+`LOGO_ALIASES` maps the codes that differ — `MB`→`mbb`, `EXB`→`eib`, and
+the old tickers still in circulation.
 
 ### Three things that are not obvious
 

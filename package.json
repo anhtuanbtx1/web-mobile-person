@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test:api": "node scripts/test-api.mjs",
     "test:accounts": "node scripts/test-bank-accounts.mjs",
-    "mock:accounts": "node scripts/mock-bank-accounts.mjs"
+    "mock:accounts": "node scripts/mock-bank-accounts.mjs",
+    "logos:sync": "node scripts/sync-logos.mjs",
+    "logos:check": "npx -y vnlogos check public/logos/banks"
   },
   "dependencies": {
     "clsx": "^2.1.1",

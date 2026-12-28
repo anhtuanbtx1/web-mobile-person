@@ -1,12 +1,13 @@
 "use client";
 
-import { Landmark, Plus, TriangleAlert } from "lucide-react";
+import { Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppBar } from "@/components/shell/app-bar";
 import { Screen, Section } from "@/components/shell/screen";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/field";
+import { BankLogo } from "@/components/ui/bank-logo";
 import { List } from "@/components/ui/list";
 import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,35 +19,8 @@ import {
   type FieldError,
 } from "@/lib/api/client";
 import type { AccountType, BankAccount } from "@/lib/data/bank-accounts";
+import { BANKS } from "@/lib/banks";
 import { formatRelativeDays, formatVnd } from "@/lib/format";
-
-/**
- * The picker, not a free-text field: `bank_code` is the stable key the
- * duplicate rule and any future bank logo hang off, and a typed name would
- * make "Techcombank" and "techcombank" two different banks. Adding one is a
- * single row here.
- */
-const BANKS: { code: string; name: string }[] = [
-  { code: "VCB", name: "Vietcombank" },
-  { code: "TCB", name: "Techcombank" },
-  { code: "BIDV", name: "BIDV" },
-  { code: "VTB", name: "VietinBank" },
-  { code: "MB", name: "MB Bank" },
-  { code: "ACB", name: "ACB" },
-  { code: "VPB", name: "VPBank" },
-  { code: "TPB", name: "TPBank" },
-  { code: "STB", name: "Sacombank" },
-  { code: "AGR", name: "Agribank" },
-  { code: "SHB", name: "SHB" },
-  { code: "HDB", name: "HDBank" },
-  { code: "VIB", name: "VIB" },
-  { code: "MSB", name: "MSB" },
-  { code: "OCB", name: "OCB" },
-  { code: "EIB", name: "Eximbank" },
-  { code: "LPB", name: "LPBank" },
-  { code: "SEAB", name: "SeABank" },
-  { code: "OTHER", name: "Ngân hàng khác" },
-];
 
 const TYPES: { value: AccountType; label: string }[] = [
   { value: "payment", label: "Thanh toán" },
@@ -169,9 +143,7 @@ function AccountRow({ account: a }: { account: BankAccount }) {
   return (
     <li className="px-4 py-3">
       <div className="flex items-center gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-control bg-primary-soft text-primary">
-          <Landmark className="size-[1.125rem]" aria-hidden="true" />
-        </span>
+        <BankLogo code={a.bank_code} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body">{a.bank_name}</span>
           <span className="mt-0.5 block truncate text-footnote text-muted">
@@ -315,13 +287,25 @@ function AddAccountSheet({
           </p>
         )}
 
-        <Select
-          label="Ngân hàng"
-          value={bankCode}
-          onChange={(e) => setBankCode(e.target.value)}
-          options={BANKS.map((b) => ({ value: b.code, label: b.name }))}
-          error={fields.bank_code}
-        />
+        {/* A native <select> renders text only, so the mark sits beside it
+            as confirmation of what was picked — the one place in the form
+            where a wrong choice is silent, because every bank name looks
+            plausible in a list. */}
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <Select
+              label="Ngân hàng"
+              value={bankCode}
+              onChange={(e) => setBankCode(e.target.value)}
+              options={BANKS.map((b) => ({ value: b.code, label: b.name }))}
+              error={fields.bank_code}
+            />
+          </div>
+          {/* mt-6 = the 18px label plus FieldShell's 6px gap, so the disc
+              sits level with the control itself. Not items-end: an error
+              message grows the column and would drag the logo down with it. */}
+          <BankLogo code={bankCode} className="mt-6 size-11" />
+        </div>
 
         {isOther && (
           <Input

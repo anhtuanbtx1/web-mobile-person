@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil, Plus, TriangleAlert } from "lucide-react";
+import { Pencil, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppBar } from "@/components/shell/app-bar";
 import { Screen, Section } from "@/components/shell/screen";
@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   ApiError,
   createBankAccount,
+  deleteBankAccount,
   listBankAccounts,
   updateBankAccount,
   type FieldError,
@@ -139,13 +140,21 @@ export default function AccountPage() {
         }}
       />
 
-      <EditBalanceSheet
+      <AccountSheet
         account={editing}
         onClose={() => setEditing(null)}
         onSaved={(saved) => {
           setAccounts((prev) =>
             (prev ?? []).map((a) => (a.id === saved.id ? saved : a)),
           );
+          setEditing(null);
+        }}
+        onDeleted={(id) => {
+          // Dropped rather than marked closed: upstream's delete is a soft
+          // one, so a refetch would bring the row back as `status: "closed"`
+          // and `visible` would filter it out again. Same end state, one
+          // less round trip.
+          setAccounts((prev) => (prev ?? []).filter((a) => a.id !== id));
           setEditing(null);
         }}
       />
@@ -411,20 +420,28 @@ function AddAccountSheet({
  * that goes stale on its own — the account number and the bank do not — so it
  * gets a sheet a tap away, rather than being buried in a full edit form.
  */
-function EditBalanceSheet({
+function AccountSheet({
   account,
   onClose,
   onSaved,
+  onDeleted,
 }: {
   account: BankAccount | null;
   onClose: () => void;
   onSaved: (a: BankAccount) => void;
+  onDeleted: (id: string) => void;
 }) {
   // The sheet slides out over 240ms. Closing nulls `account` at once, so the
   // last one is held here — without it the panel empties mid-animation.
   const [shown, setShown] = useState<BankAccount | null>(account);
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
+  // Deleting is two taps, not one. The confirmation reuses this sheet rather
+  // than stacking a second dialog on top: one <dialog> keeps the focus trap
+  // and Escape behaving, and nothing can end up asking about a row the panel
+  // behind it is no longer showing.
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | undefined>();
 
@@ -432,6 +449,7 @@ function EditBalanceSheet({
     if (!account) return;
     setShown(account);
     setValue(String(account.balance));
+    setConfirming(false);
     setFormError(null);
     setFieldError(undefined);
   }, [account]);
@@ -439,10 +457,11 @@ function EditBalanceSheet({
   const open = account !== null;
   const next = value === "" ? null : Number(value);
   const delta = shown && next !== null ? next - shown.balance : 0;
+  const busy = saving || deleting;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (saving || !shown) return;
+    if (busy || !shown) return;
 
     if (next === null) {
       setFieldError("Chưa nhập số dư.");
@@ -468,31 +487,65 @@ function EditBalanceSheet({
     }
   }
 
+  async function remove() {
+    if (busy || !shown) return;
+
+    setDeleting(true);
+    setFormError(null);
+    try {
+      await deleteBankAccount(shown.id);
+      onDeleted(shown.id);
+    } catch (err) {
+      // Stay on the confirmation with the reason showing. Dropping back to
+      // the balance form would make a failed delete look like a cancelled
+      // one, and retrying would cost two taps again.
+      setFormError(err instanceof ApiError ? err.message : "Không xóa được tài khoản.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title="Cập nhật số dư"
+      title={confirming ? "Xóa tài khoản?" : "Cập nhật số dư"}
       footer={
-        <div className="flex gap-2">
-          <Button variant="secondary" block onClick={onClose} disabled={saving}>
-            Hủy
-          </Button>
-          <Button
-            block
-            type="submit"
-            form="edit-balance"
-            loading={saving}
-            // Nothing to send when the figure has not moved. Disabled rather
-            // than erroring: an unchanged balance is not a mistake.
-            disabled={delta === 0}
-          >
-            {saving ? "Đang lưu…" : "Lưu"}
-          </Button>
-        </div>
+        confirming ? (
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              block
+              onClick={() => setConfirming(false)}
+              disabled={deleting}
+            >
+              Quay lại
+            </Button>
+            <Button variant="danger" block onClick={remove} loading={deleting}>
+              {deleting ? "Đang xóa…" : "Xóa"}
+            </Button>
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <Button variant="secondary" block onClick={onClose} disabled={busy}>
+              Hủy
+            </Button>
+            <Button
+              block
+              type="submit"
+              form="edit-balance"
+              loading={saving}
+              // Nothing to send when the figure has not moved. Disabled rather
+              // than erroring: an unchanged balance is not a mistake.
+              disabled={delta === 0}
+            >
+              {saving ? "Đang lưu…" : "Lưu"}
+            </Button>
+          </div>
+        )
       }
     >
-      <form id="edit-balance" onSubmit={submit} className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4">
         {formError && (
           <p
             role="alert"
@@ -502,20 +555,45 @@ function EditBalanceSheet({
           </p>
         )}
 
+        {/* Which account this is has to be visible in both states: the row
+            that opened the sheet is behind the scrim, and on the
+            confirmation it is the only thing standing between the owner and
+            deleting the wrong one. */}
         {shown && (
-          <>
-            {/* Which account is being edited has to be visible here: the row
-                that opened the sheet is behind the scrim. */}
-            <div className="flex items-center gap-3">
-              <BankLogo code={shown.bank_code} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-body">{shown.bank_name}</p>
-                <p className="mt-0.5 truncate text-footnote tabular-nums tracking-wide text-muted">
-                  {groupDigits(shown.account_number)}
-                </p>
-              </div>
+          <div className="flex items-center gap-3">
+            <BankLogo code={shown.bank_code} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-body">{shown.bank_name}</p>
+              <p className="mt-0.5 truncate text-footnote tabular-nums tracking-wide text-muted">
+                {groupDigits(shown.account_number)}
+                {confirming && ` · ${formatVnd(shown.balance)} ₫`}
+              </p>
             </div>
+          </div>
+        )}
 
+        {shown && confirming && (
+          <>
+            <p className="text-footnote text-muted">
+              Tài khoản này sẽ biến mất khỏi danh sách và{" "}
+              {formatVnd(shown.balance)}&nbsp;₫ thôi được cộng vào tổng số dư. Không
+              hoàn tác được từ app.
+            </p>
+
+            {/* Worth its own line: the owner loses a setting they chose, and
+                upstream does not promote a replacement on their behalf. */}
+            {shown.is_primary && (
+              <p className="flex items-start gap-2 rounded-control bg-warning/14 px-3 py-2 text-footnote text-warning">
+                <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />
+                Đây là tài khoản mặc định. Xóa xong sẽ không còn tài khoản mặc định
+                nào.
+              </p>
+            )}
+          </>
+        )}
+
+        {shown && !confirming && (
+          <form id="edit-balance" onSubmit={submit} className="flex flex-col gap-4">
             <Input
               label="Số dư mới"
               inputMode="numeric"
@@ -537,9 +615,28 @@ function EditBalanceSheet({
             >
               {delta !== 0 && `Chênh lệch ${formatSigned(delta)} ₫`}
             </p>
-          </>
+
+            {/* Below a rule and off on its own, because it is the one control
+                here that cannot be undone — it must not read as a sibling of
+                the balance field. */}
+            <div className="border-t border-border pt-4">
+              <Button
+                variant="ghost"
+                block
+                onClick={() => {
+                  setFormError(null);
+                  setConfirming(true);
+                }}
+                disabled={busy}
+                icon={<Trash2 className="size-4" aria-hidden="true" />}
+                className="text-danger hover:bg-danger/12 active:bg-danger/12"
+              >
+                Xóa tài khoản
+              </Button>
+            </div>
+          </form>
         )}
-      </form>
+      </div>
     </Sheet>
   );
 }

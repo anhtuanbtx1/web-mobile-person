@@ -12,15 +12,17 @@ export async function GET() {
   } catch (err) {
     if (err instanceof UpstreamRejection) {
       // There is no id in this path, so a 404 here is not "that account is
-      // missing" — it is the endpoint itself not being deployed yet. Saying
-      // "không tìm thấy tài khoản" would send someone hunting for a record
-      // instead of at management-portal.
+      // missing" — the collection route itself is gone: moved, rolled back,
+      // or BANK_ACCOUNTS_API_URL pointing somewhere wrong. That is a broken
+      // dependency, not a missing record, and 502 is what says so. Letting
+      // `fromRejection` pass the 404 through would send someone hunting for
+      // a row that was never the problem.
       if (err.status === 404) {
-        console.error("GET /api/bank-accounts: upstream route is not deployed");
+        console.error("GET /api/bank-accounts: upstream collection route answered 404");
         return fail(
-          501,
-          "not_implemented",
-          "Dịch vụ tài khoản ngân hàng chưa được triển khai phía management-portal.",
+          502,
+          "upstream_unavailable",
+          "Không gọi được dịch vụ tài khoản ngân hàng.",
         );
       }
       return fromRejection(err, "GET /api/bank-accounts");

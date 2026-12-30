@@ -14,9 +14,12 @@ import {
  * `api/bank-accounts.upstream.yaml`. The only module that knows the
  * upstream's camelCase shape and its `{ success, data }` envelope.
  *
- * **These endpoints do not exist yet.** Management-portal owns the database
- * and has the spec; until they ship, every call here fails and the account
- * screen shows that honestly rather than pretending to have saved something.
+ * Management-portal owns the database and these endpoints are live. One
+ * known divergence from the spec: `bankName` comes back with its Vietnamese
+ * diacritics destroyed ("Ngân hàng" → "Ng?n h?ng"), the signature of a
+ * VARCHAR column where `api/bank-accounts.sqlserver.sql` asks for NVARCHAR.
+ * Nothing is done about it here — mangling is theirs to fix, and papering
+ * over it would hide a data loss that is already on disk.
  */
 
 const BASE =

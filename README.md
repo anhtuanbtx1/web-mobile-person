@@ -146,9 +146,18 @@ rename leaves it alone, and promoting one account demotes the previous
 primary. `DELETE` is a soft delete — the row stays in `GET` as
 `status: "closed"` and the client filters it out.
 
-If they ever go down or get rolled back, `/api/bank-accounts` answers **501
-`not_implemented`** rather than 502: retrying will not help, the fix is a
-deployment.
+One divergence from the spec is outstanding: **`bankName` loses its
+Vietnamese diacritics on write.** `PATCH`ing "Ngân hàng Sài Gòn - Hà Nội"
+reads back as `Ng?n h?ng S?i G?n - H? N?i`, and the damage is on disk, not in
+the response — a `GET` returns the same bytes, while `accountHolder` in the
+same row survives. That is the signature of a non-Unicode column, where
+[the DDL](api/bank-accounts.sqlserver.sql) asks for `NVARCHAR(64)`. It bites
+the "Ngân hàng khác" path, where the name is typed by hand; the 21 named
+banks in `lib/banks.ts` are all ASCII. Reported, not worked around.
+
+If the collection route goes down or gets rolled back, `/api/bank-accounts`
+answers **502 `upstream_unavailable`** — including on a 404, which on a path
+with no id means the route is gone, not that a record is missing.
 
 To work offline, or to test against a store you are free to break, run the
 reference implementation of that spec and point the app at it:

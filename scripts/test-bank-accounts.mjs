@@ -8,10 +8,10 @@
  *     "the server sets balanceUpdatedAt" either hold or they do not. The
  *     mock is spawned here, so this half always runs.
  *
- *  2. This app's `/api/bank-accounts`, if a dev server is up. When the
- *     upstream is not deployed it must answer a well-formed 501, and that
- *     is asserted rather than skipped — the degraded path is the one
- *     production is in today.
+ *  2. This app's `/api/bank-accounts`, if a dev server is up. Whichever
+ *     upstream that server points at, the proxy's own contract is asserted:
+ *     a live one must give snake_case rows the screen can render, an
+ *     unreachable one must give a well-formed 502.
  */
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -193,13 +193,12 @@ try {
   }
 
   if (app) {
-    if (app.status === 501) {
-      check("not-deployed upstream surfaces as 501", app.status, 501);
-      check("the 501 carries our error code", app.json?.error?.code, "not_implemented");
-      check("the 501 explains where the gap is", /management-portal/.test(app.json?.error?.message ?? ""), true);
-      console.log("\n  note: upstream endpoints are not deployed, so the proxy's");
-      console.log("        success path was not exercised. Point");
-      console.log("        BANK_ACCOUNTS_API_URL at the mock to cover it.");
+    if (app.status === 502) {
+      check("an unreachable upstream surfaces as 502", app.status, 502);
+      check("the 502 carries our error code", app.json?.error?.code, "upstream_unavailable");
+      console.log("\n  note: the upstream did not answer, so the proxy's success");
+      console.log("        path was not exercised. Point BANK_ACCOUNTS_API_URL");
+      console.log("        at the mock to cover it.");
     } else {
       check("list is 200", app.status, 200);
       check("the payload is snake_case for our clients", Array.isArray(app.json?.data), true);

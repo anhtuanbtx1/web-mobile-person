@@ -8,11 +8,11 @@ info:
     and normalizes management-portal: the wallet dashboard it reads, and the
     bank-account registry it reads and writes.
 
-    `/api/bank-accounts` depends on upstream endpoints that are **specified
-    but not yet deployed** — the request to that team is
-    `api/bank-accounts.upstream.yaml`. Until they ship, those paths answer
-    `501 not_implemented`, which is deliberately not a `502`: retrying will
-    not help, the fix is a deployment.
+    `/api/bank-accounts` depends on upstream endpoints specified in
+    `api/bank-accounts.upstream.yaml`. Those are deployed and live. A
+    `501 not_implemented` is still mapped through, for the case where the
+    upstream answers 501 for a verb it has not implemented; it is
+    deliberately not a `502`, because retrying will not help.
 
     ## Amounts are whole đồng
 
@@ -372,7 +372,7 @@ components:
 
     NotImplemented:
       description: >-
-        The upstream bank-accounts endpoints are specified but not deployed.
+        The upstream answered 501 for a verb it has not implemented.
         Distinguished from 502 because retrying will not help — the fix is a
         deployment.
       content:

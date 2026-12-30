@@ -9,8 +9,8 @@ import type { UpstreamRejection } from "@/lib/data/bank-accounts";
  *
  * Mirrors `BankAccountInput` in `api/bank-accounts.upstream.yaml`. Validating
  * here as well as upstream is not duplication — it saves a round trip on a
- * malformed body, and it is the only validation that exists at all until
- * management-portal ships its endpoints.
+ * malformed body, and it keeps the error shape the form reads from being
+ * whatever the upstream happens to send.
  */
 export const createSchema = z.object({
   bank_code: z.string().trim().min(2, "Tối thiểu 2 ký tự.").max(12, "Tối đa 12 ký tự."),

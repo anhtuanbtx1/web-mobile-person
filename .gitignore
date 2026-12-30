@@ -21,3 +21,7 @@ tsconfig.tsbuildinfo
 .agents/
 .claude/skills/
 
+
+# Android wrapper build output and distributable APK.
+android-wrapper/build-manual/
+android-apk-output/

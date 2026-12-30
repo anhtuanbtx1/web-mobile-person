@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Legacy round launcher icon for API 23-25. Same glyph, circular backdrop. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0F766E"
+        android:pathData="M2,54 A52,52 0 1 0 106,54 A52,52 0 1 0 2,54 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.55"
+        android:pathData="M35,28 H73 A5,5 0 0 1 78,33 V47 H30 V33 A5,5 0 0 1 35,28 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,41 H76 A10,10 0 0 1 86,51 V71 A10,10 0 0 1 76,81 H32 A10,10 0 0 1 22,71 V51 A10,10 0 0 1 32,41 Z" />
+    <path
+        android:fillColor="#0F766E"
+        android:pathData="M67,61 A5.5,5.5 0 1 0 78,61 A5.5,5.5 0 1 0 67,61 Z" />
+</vector>

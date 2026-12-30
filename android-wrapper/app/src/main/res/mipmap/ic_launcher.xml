@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Legacy launcher icon for API 23-25, which cannot read an <adaptive-icon>.
+  Full-bleed rounded square, so it is drawn larger than the adaptive foreground.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0F766E"
+        android:pathData="M26,4 H82 A22,22 0 0 1 104,26 V82 A22,22 0 0 1 82,104 H26 A22,22 0 0 1 4,82 V26 A22,22 0 0 1 26,4 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.55"
+        android:pathData="M33,24 H75 A5,5 0 0 1 80,29 V45 H28 V29 A5,5 0 0 1 33,24 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M31,38 H77 A11,11 0 0 1 88,49 V73 A11,11 0 0 1 77,84 H31 A11,11 0 0 1 20,73 V49 A11,11 0 0 1 31,38 Z" />
+    <path
+        android:fillColor="#0F766E"
+        android:pathData="M68,61 A6,6 0 1 0 80,61 A6,6 0 1 0 68,61 Z" />
+</vector>

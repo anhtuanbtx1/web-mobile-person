@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, TriangleAlert } from "lucide-react";
+import { Pencil, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppBar } from "@/components/shell/app-bar";
 import { Screen, Section } from "@/components/shell/screen";
@@ -16,11 +16,12 @@ import {
   ApiError,
   createBankAccount,
   listBankAccounts,
+  updateBankAccount,
   type FieldError,
 } from "@/lib/api/client";
 import type { AccountType, BankAccount } from "@/lib/data/bank-accounts";
 import { BANKS } from "@/lib/banks";
-import { formatRelativeDays, formatVnd } from "@/lib/format";
+import { formatRelativeDays, formatSigned, formatVnd } from "@/lib/format";
 
 const TYPES: { value: AccountType; label: string }[] = [
   { value: "payment", label: "Thanh toán" },
@@ -41,6 +42,10 @@ export default function AccountPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  // The account whose balance is being edited. Held as the row itself, not an
+  // id, so the sheet keeps rendering its figures through the closing
+  // animation instead of blanking as the list changes underneath it.
+  const [editing, setEditing] = useState<BankAccount | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -96,7 +101,7 @@ export default function AccountPage() {
               {visible.length > 0 ? (
                 <List>
                   {visible.map((a) => (
-                    <AccountRow key={a.id} account={a} />
+                    <AccountRow key={a.id} account={a} onEdit={() => setEditing(a)} />
                   ))}
                 </List>
               ) : (
@@ -133,40 +138,70 @@ export default function AccountPage() {
           setAdding(false);
         }}
       />
+
+      <EditBalanceSheet
+        account={editing}
+        onClose={() => setEditing(null)}
+        onSaved={(saved) => {
+          setAccounts((prev) =>
+            (prev ?? []).map((a) => (a.id === saved.id ? saved : a)),
+          );
+          setEditing(null);
+        }}
+      />
     </>
   );
 }
 
-function AccountRow({ account: a }: { account: BankAccount }) {
+function AccountRow({
+  account: a,
+  onEdit,
+}: {
+  account: BankAccount;
+  onEdit: () => void;
+}) {
   const updated = formatRelativeDays(a.balance_updated_at);
 
   return (
-    <li className="px-4 py-3">
-      <div className="flex items-center gap-3">
-        <BankLogo code={a.bank_code} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-body">{a.bank_name}</span>
-          <span className="mt-0.5 block truncate text-footnote text-muted">
-            {typeLabel(a.account_type)}
-            {/* Balances are entered by hand, so how old one is belongs next
-                to it — otherwise a figure from August reads as live. */}
-            {updated && ` · cập nhật ${updated}`}
+    <li>
+      {/* The whole row is the target: on a phone a pencil-sized hit area is
+          the difference between editing a balance and missing it. */}
+      <button
+        type="button"
+        onClick={onEdit}
+        className="w-full px-4 py-3 text-left transition-colors duration-150 hover:bg-pressed active:bg-pressed"
+      >
+        <span className="flex items-center gap-3">
+          <BankLogo code={a.bank_code} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-body">{a.bank_name}</span>
+            <span className="mt-0.5 block truncate text-footnote text-muted">
+              {typeLabel(a.account_type)}
+              {/* Balances are entered by hand, so how old one is belongs next
+                  to it — otherwise a figure from August reads as live. */}
+              {updated && ` · cập nhật ${updated}`}
+            </span>
+          </span>
+          <span className="shrink-0 text-body font-semibold tabular-nums">
+            {formatVnd(a.balance)}&nbsp;₫
           </span>
         </span>
-        <span className="shrink-0 text-body font-semibold tabular-nums">
-          {formatVnd(a.balance)}&nbsp;₫
-        </span>
-      </div>
 
-      {/* pl-12 = the icon's 36px plus its 12px gap, so the number hangs off
-          the same edge as the bank name above it. */}
-      <p className="mt-2 flex items-center gap-2 pl-12">
-        <span className="min-w-0 flex-1 truncate text-footnote tabular-nums tracking-wide">
-          <span className="sr-only">Số tài khoản: </span>
-          {groupDigits(a.account_number)}
+        {/* pl-12 = the icon's 36px plus its 12px gap, so the number hangs off
+            the same edge as the bank name above it. */}
+        <span className="mt-2 flex items-center gap-2 pl-12">
+          <span className="min-w-0 flex-1 truncate text-footnote tabular-nums tracking-wide">
+            <span className="sr-only">Số tài khoản: </span>
+            {groupDigits(a.account_number)}
+          </span>
+          {a.is_primary && <Badge tone="primary">Mặc định</Badge>}
+          {/* The pencil rides this line, not the one above: up there it would
+              steal 28px from a subtitle that already truncates, and down here
+              the account number leaves room to spare. */}
+          <Pencil className="size-4 shrink-0 text-muted" aria-hidden="true" />
+          <span className="sr-only">— sửa số dư</span>
         </span>
-        {a.is_primary && <Badge tone="primary">Mặc định</Badge>}
-      </p>
+      </button>
     </li>
   );
 }
@@ -366,6 +401,144 @@ function AddAccountSheet({
           checked={primary}
           onChange={setPrimary}
         />
+      </form>
+    </Sheet>
+  );
+}
+
+/**
+ * Edits one figure, not the whole account. A balance is the only field here
+ * that goes stale on its own — the account number and the bank do not — so it
+ * gets a sheet a tap away, rather than being buried in a full edit form.
+ */
+function EditBalanceSheet({
+  account,
+  onClose,
+  onSaved,
+}: {
+  account: BankAccount | null;
+  onClose: () => void;
+  onSaved: (a: BankAccount) => void;
+}) {
+  // The sheet slides out over 240ms. Closing nulls `account` at once, so the
+  // last one is held here — without it the panel empties mid-animation.
+  const [shown, setShown] = useState<BankAccount | null>(account);
+  const [value, setValue] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<string | undefined>();
+
+  useEffect(() => {
+    if (!account) return;
+    setShown(account);
+    setValue(String(account.balance));
+    setFormError(null);
+    setFieldError(undefined);
+  }, [account]);
+
+  const open = account !== null;
+  const next = value === "" ? null : Number(value);
+  const delta = shown && next !== null ? next - shown.balance : 0;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (saving || !shown) return;
+
+    if (next === null) {
+      setFieldError("Chưa nhập số dư.");
+      return;
+    }
+
+    setSaving(true);
+    setFormError(null);
+    setFieldError(undefined);
+    try {
+      onSaved(await updateBankAccount(shown.id, { balance: next }));
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setFormError(err.message);
+        setFieldError(
+          (err.details ?? []).find((d: FieldError) => d.field === "balance")?.message,
+        );
+      } else {
+        setFormError("Không cập nhật được số dư.");
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Cập nhật số dư"
+      footer={
+        <div className="flex gap-2">
+          <Button variant="secondary" block onClick={onClose} disabled={saving}>
+            Hủy
+          </Button>
+          <Button
+            block
+            type="submit"
+            form="edit-balance"
+            loading={saving}
+            // Nothing to send when the figure has not moved. Disabled rather
+            // than erroring: an unchanged balance is not a mistake.
+            disabled={delta === 0}
+          >
+            {saving ? "Đang lưu…" : "Lưu"}
+          </Button>
+        </div>
+      }
+    >
+      <form id="edit-balance" onSubmit={submit} className="flex flex-col gap-4">
+        {formError && (
+          <p
+            role="alert"
+            className="rounded-control bg-danger/12 px-3 py-2 text-footnote text-danger"
+          >
+            {formError}
+          </p>
+        )}
+
+        {shown && (
+          <>
+            {/* Which account is being edited has to be visible here: the row
+                that opened the sheet is behind the scrim. */}
+            <div className="flex items-center gap-3">
+              <BankLogo code={shown.bank_code} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-body">{shown.bank_name}</p>
+                <p className="mt-0.5 truncate text-footnote tabular-nums tracking-wide text-muted">
+                  {groupDigits(shown.account_number)}
+                </p>
+              </div>
+            </div>
+
+            <Input
+              label="Số dư mới"
+              inputMode="numeric"
+              autoComplete="off"
+              autoFocus
+              value={value === "" ? "" : formatVnd(Number(value))}
+              onChange={(e) => setValue(digitsOnly(e.target.value).slice(0, 15))}
+              placeholder="0"
+              hint={`Số dư hiện tại ${formatVnd(shown.balance)} ₫.`}
+              error={fieldError}
+            />
+
+            {/* The difference is what the owner is actually checking against
+                their banking app — subtracting two nine-digit numbers by eye
+                is where a typo goes unnoticed. */}
+            <p
+              aria-live="polite"
+              className="min-h-5 text-footnote tabular-nums text-muted"
+            >
+              {delta !== 0 && `Chênh lệch ${formatSigned(delta)} ₫`}
+            </p>
+          </>
+        )}
       </form>
     </Sheet>
   );

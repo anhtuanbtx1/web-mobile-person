@@ -1,5 +1,9 @@
 import type { ListResult, Summary } from "@/lib/data/types";
-import type { BankAccount, BankAccountInput } from "@/lib/data/bank-accounts";
+import type {
+  BankAccount,
+  BankAccountInput,
+  BankAccountPatch,
+} from "@/lib/data/bank-accounts";
 
 /**
  * Typed wrapper over our read API. Relative URLs on purpose — the browser
@@ -67,6 +71,12 @@ export const createBankAccount = (input: BankAccountInput) =>
   request<{ data: BankAccount }>("/api/bank-accounts", {
     method: "POST",
     body: input,
+  }).then((r) => r.data);
+
+export const updateBankAccount = (id: string, patch: BankAccountPatch) =>
+  request<{ data: BankAccount }>(`/api/bank-accounts/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: patch,
   }).then((r) => r.data);
 
 export const deleteBankAccount = (id: string) =>

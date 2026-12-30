@@ -178,6 +178,20 @@ try {
 
   const removed = await req(`${MOCK}/${created.json.data.id}`, { method: "DELETE" });
   check("delete is 200", removed.status, 200);
+
+  // The spec calls for a soft delete, and this is the assertion that keeps
+  // the mock honest about it — it hard-deleted for a while, which made the
+  // reference implementation disagree with the live service it models.
+  const afterDelete = await req(MOCK);
+  const closed = (afterDelete.json?.data?.accounts ?? []).find(
+    (a) => a.id === created.json.data.id,
+  );
+  check("a deleted row stays in the list", Boolean(closed), true);
+  check("…carrying status closed, for the client to filter", closed?.status, "closed");
+  // Otherwise rule 2 ("at most one primary") would let a closed row hold the
+  // slot and block every surviving account from being promoted.
+  check("…and no longer claiming to be primary", closed?.isPrimary, false);
+
   const gone = await req(`${MOCK}/${created.json.data.id}`, { method: "DELETE" });
   check("deleting twice is a 404", gone.status, 404);
 

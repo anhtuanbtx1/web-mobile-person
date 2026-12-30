@@ -225,9 +225,23 @@ const server = createServer(async (req, res) => {
   }
 
   if (found && req.method === "DELETE") {
-    accounts.splice(accounts.indexOf(found), 1);
+    // A soft delete, as the spec requires: the row stays in GET carrying
+    // `status: "closed"` and the client is the one that filters it out.
+    // This used to splice the row out, which made the reference
+    // implementation contradict both the spec beside it and the live
+    // service it exists to model.
+    if (found.status === "closed")
+      return send(res, 404, { success: false, message: "Không tìm thấy tài khoản." });
+
+    const wasPrimary = found.isPrimary;
+    found.status = "closed";
+    // A closed row that kept the primary flag would hold the slot hostage:
+    // rule 2 allows only one, so no surviving account could be promoted.
+    found.isPrimary = false;
+    found.updatedAt = now();
+
     // Leaving the set with no primary is allowed, but say so.
-    const orphaned = found.isPrimary && accounts.length > 0;
+    const orphaned = wasPrimary && accounts.some((a) => a.status === "active");
     return send(res, 200, {
       success: true,
       message: orphaned ? "Đã xóa. Chưa có tài khoản mặc định nào." : "Đã xóa.",

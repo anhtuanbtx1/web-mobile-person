@@ -38,14 +38,33 @@ const groupDigits = (n: string) => n.replace(/(\d{4})(?=\d)/g, "$1 ");
 
 const digitsOnly = (s: string) => s.replace(/\D/g, "");
 
+const ACCOUNT_NUMBER_RE = /^\d{6,20}$/;
+
+/**
+ * Field errors keyed the way the inputs are.
+ *
+ * Our own validator names fields after the zod schema, in snake_case; the
+ * upstream names them in camelCase and the proxy forwards its list
+ * untouched. Both reach this screen, so `accountNumber` is folded onto
+ * `account_number` here rather than letting half the errors silently miss
+ * their input and show up as a bare banner.
+ */
+const toFieldMap = (details?: FieldError[]) =>
+  Object.fromEntries(
+    (details ?? []).map((d) => [
+      d.field.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`),
+      d.message,
+    ]),
+  );
+
 export default function AccountPage() {
   const [accounts, setAccounts] = useState<BankAccount[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  // The account whose balance is being edited. Held as the row itself, not an
-  // id, so the sheet keeps rendering its figures through the closing
-  // animation instead of blanking as the list changes underneath it.
+  // The account being edited. Held as the row itself, not an id, so the
+  // sheet keeps rendering its figures through the closing animation instead
+  // of blanking as the list changes underneath it.
   const [editing, setEditing] = useState<BankAccount | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -208,7 +227,7 @@ function AccountRow({
               steal 28px from a subtitle that already truncates, and down here
               the account number leaves room to spare. */}
           <Pencil className="size-4 shrink-0 text-muted" aria-hidden="true" />
-          <span className="sr-only">— sửa số dư</span>
+          <span className="sr-only">— sửa tài khoản</span>
         </span>
       </button>
     </li>
@@ -290,10 +309,11 @@ function AddAccountSheet({
         setFormError(err.message);
         // Server-side field errors win over the generic message: they point
         // at the input that has to change.
+        const mapped = toFieldMap(err.details);
         setFields(
-          Object.fromEntries(
-            (err.details ?? []).map((d: FieldError) => [d.field, d.message]),
-          ),
+          err.status === 409 && !mapped.account_number
+            ? { ...mapped, account_number: "Số tài khoản này đã tồn tại." }
+            : mapped,
         );
       } else {
         setFormError("Không lưu được tài khoản.");
@@ -322,7 +342,11 @@ function AddAccountSheet({
       }
     >
       <form id="add-account" onSubmit={submit} className="flex flex-col gap-4">
-        {formError && (
+        {/* Only when nothing landed on an input. A banner saying "Tài khoản
+            này đã tồn tại." above a field already saying "Số tài khoản này đã
+            tồn tại." is the same sentence twice, and the field is the one
+            that points at what to change. */}
+        {formError && Object.keys(fields).length === 0 && (
           <p
             role="alert"
             className="rounded-control bg-danger/12 px-3 py-2 text-footnote text-danger"
@@ -435,6 +459,7 @@ function AccountSheet({
   // last one is held here — without it the panel empties mid-animation.
   const [shown, setShown] = useState<BankAccount | null>(account);
   const [value, setValue] = useState("");
+  const [number, setNumber] = useState("");
   const [saving, setSaving] = useState(false);
   // Deleting is two taps, not one. The confirmation reuses this sheet rather
   // than stacking a second dialog on top: one <dialog> keeps the focus trap
@@ -443,44 +468,69 @@ function AccountSheet({
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [fieldError, setFieldError] = useState<string | undefined>();
+  const [fields, setFields] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!account) return;
     setShown(account);
     setValue(String(account.balance));
+    setNumber(account.account_number);
     setConfirming(false);
     setFormError(null);
-    setFieldError(undefined);
+    setFields({});
   }, [account]);
 
   const open = account !== null;
   const next = value === "" ? null : Number(value);
   const delta = shown && next !== null ? next - shown.balance : 0;
+  const numberChanged = shown ? number !== shown.account_number : false;
+  const changed = delta !== 0 || numberChanged;
   const busy = saving || deleting;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy || !shown) return;
 
-    if (next === null) {
-      setFieldError("Chưa nhập số dư.");
+    // Checked here as well as on the server: a round trip to be told a field
+    // is malformed is a round trip the phone did not need.
+    const local: Record<string, string> = {};
+    if (next === null) local.balance = "Chưa nhập số dư.";
+    if (!ACCOUNT_NUMBER_RE.test(number))
+      local.account_number = "Chỉ được chứa 6–20 chữ số.";
+    if (Object.keys(local).length) {
+      setFields(local);
+      setFormError(null);
       return;
     }
 
     setSaving(true);
     setFormError(null);
-    setFieldError(undefined);
+    setFields({});
     try {
-      onSaved(await updateBankAccount(shown.id, { balance: next }));
+      // Only what actually moved. Sending the whole row back would make
+      // every save look like an edit of every field — and on the account
+      // number that is the difference between a no-op and a 409 against
+      // some other account that already has it.
+      onSaved(
+        await updateBankAccount(shown.id, {
+          ...(delta !== 0 && next !== null && { balance: next }),
+          ...(numberChanged && { account_number: number }),
+        }),
+      );
     } catch (err) {
       if (err instanceof ApiError) {
         setFormError(err.message);
-        setFieldError(
-          (err.details ?? []).find((d: FieldError) => d.field === "balance")?.message,
+        const mapped = toFieldMap(err.details);
+        // A 409 is always about the number — it is the only field here that
+        // has to be unique — but upstream sends it as a bare message with no
+        // field list, so it would otherwise land nowhere.
+        setFields(
+          err.status === 409 && !mapped.account_number
+            ? { ...mapped, account_number: "Số tài khoản này đã tồn tại." }
+            : mapped,
         );
       } else {
-        setFormError("Không cập nhật được số dư.");
+        setFormError("Không lưu được thay đổi.");
       }
     } finally {
       setSaving(false);
@@ -509,7 +559,7 @@ function AccountSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title={confirming ? "Xóa tài khoản?" : "Cập nhật số dư"}
+      title={confirming ? "Xóa tài khoản?" : "Sửa tài khoản"}
       footer={
         confirming ? (
           <div className="flex gap-2">
@@ -533,11 +583,11 @@ function AccountSheet({
             <Button
               block
               type="submit"
-              form="edit-balance"
+              form="edit-account"
               loading={saving}
-              // Nothing to send when the figure has not moved. Disabled rather
-              // than erroring: an unchanged balance is not a mistake.
-              disabled={delta === 0}
+              // Nothing to send when neither field has moved. Disabled rather
+              // than erroring: an unchanged account is not a mistake.
+              disabled={!changed}
             >
               {saving ? "Đang lưu…" : "Lưu"}
             </Button>
@@ -546,7 +596,11 @@ function AccountSheet({
       }
     >
       <div className="flex flex-col gap-4">
-        {formError && (
+        {/* Only when nothing landed on an input. A banner saying "Tài khoản
+            này đã tồn tại." above a field already saying "Số tài khoản này đã
+            tồn tại." is the same sentence twice, and the field is the one
+            that points at what to change. */}
+        {formError && Object.keys(fields).length === 0 && (
           <p
             role="alert"
             className="rounded-control bg-danger/12 px-3 py-2 text-footnote text-danger"
@@ -564,10 +618,20 @@ function AccountSheet({
             <BankLogo code={shown.bank_code} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-body">{shown.bank_name}</p>
-              <p className="mt-0.5 truncate text-footnote tabular-nums tracking-wide text-muted">
-                {groupDigits(shown.account_number)}
-                {confirming && ` · ${formatVnd(shown.balance)} ₫`}
-              </p>
+              {/* On the confirmation this line has to identify the account
+                  being destroyed. While editing, the number sits in a field
+                  below, so repeating it here would just be noise — the
+                  account type is the useful thing to say instead. */}
+              {confirming ? (
+                <p className="mt-0.5 truncate text-footnote tabular-nums tracking-wide text-muted">
+                  {groupDigits(shown.account_number)} · {formatVnd(shown.balance)}
+                  &nbsp;₫
+                </p>
+              ) : (
+                <p className="mt-0.5 truncate text-footnote text-muted">
+                  {typeLabel(shown.account_type)}
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -593,17 +657,30 @@ function AccountSheet({
         )}
 
         {shown && !confirming && (
-          <form id="edit-balance" onSubmit={submit} className="flex flex-col gap-4">
+          <form id="edit-account" onSubmit={submit} className="flex flex-col gap-4">
+            <Input
+              label="Số tài khoản"
+              // inputMode numeric brings up the digit pad without the
+              // type=number spinner, and without losing the leading zeros
+              // that matter here.
+              inputMode="numeric"
+              autoComplete="off"
+              value={groupDigits(number)}
+              onChange={(e) => setNumber(digitsOnly(e.target.value).slice(0, 20))}
+              placeholder="1903 6854 2142 91"
+              hint="Chỉ chữ số, 6–20 ký tự."
+              error={fields.account_number}
+            />
+
             <Input
               label="Số dư mới"
               inputMode="numeric"
               autoComplete="off"
-              autoFocus
               value={value === "" ? "" : formatVnd(Number(value))}
               onChange={(e) => setValue(digitsOnly(e.target.value).slice(0, 15))}
               placeholder="0"
               hint={`Số dư hiện tại ${formatVnd(shown.balance)} ₫.`}
-              error={fieldError}
+              error={fields.balance}
             />
 
             {/* The difference is what the owner is actually checking against

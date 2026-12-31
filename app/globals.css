@@ -214,6 +214,13 @@
    ========================================================================== */
 @layer base {
   html {
+    /* The text-size setting. `100%` is whatever the browser or OS was
+       already told to use, so the multiplier adjusts that rather than
+       replacing it — pinning a px value here would silently override a
+       reader who has already raised their default. Every --text-* and
+       spacing token is in rem, so one number moves the whole layout
+       together instead of pushing bigger text into unchanged boxes. */
+    font-size: calc(100% * var(--font-scale, 1));
     /* Safari bumps font size on rotate unless this is pinned. */
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;

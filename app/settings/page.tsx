@@ -1,11 +1,12 @@
 "use client";
 
-import { Moon, Shield, Smartphone, Type } from "lucide-react";
+import { Moon, Shield, Smartphone } from "lucide-react";
 import { AppBar } from "@/components/shell/app-bar";
 import { Screen, Section } from "@/components/shell/screen";
 import { List, ListItem } from "@/components/ui/list";
 import { Switch } from "@/components/ui/switch";
 import { useTheme } from "@/components/theme/use-theme";
+import { TextSizeControl } from "@/components/theme/text-size-control";
 
 export default function SettingsPage() {
   const { theme, toggle } = useTheme();
@@ -28,12 +29,7 @@ export default function SettingsPage() {
                 />
               }
             />
-            <ListItem
-              leading={<Type className="size-[1.125rem]" aria-hidden="true" />}
-              title="Cỡ chữ"
-              subtitle="Theo cài đặt của thiết bị"
-              trailing="Hệ thống"
-            />
+            <TextSizeControl />
           </List>
         </Section>
 

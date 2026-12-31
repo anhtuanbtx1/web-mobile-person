@@ -199,9 +199,15 @@ function AccountRow({
         onClick={onEdit}
         className="w-full px-4 py-3 text-left transition-colors duration-150 hover:bg-pressed active:bg-pressed"
       >
-        <span className="flex items-center gap-3">
+        {/* Wraps rather than squeezes. The balance is shrink-0 and grows with
+            the text-size setting, but the phone's width does not — so at a
+            raised size it would eat the name column until "Techcombank" read
+            "Techc…". Given a floor to shrink to, the balance drops onto its
+            own line instead, which also saves a very long bank name at the
+            default size. */}
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <BankLogo code={a.bank_code} />
-          <span className="min-w-0 flex-1">
+          <span className="min-w-[8rem] flex-1">
             <span className="block truncate text-body">{a.bank_name}</span>
             <span className="mt-0.5 block truncate text-footnote text-muted">
               {typeLabel(a.account_type)}
@@ -210,15 +216,18 @@ function AccountRow({
               {updated && ` · cập nhật ${updated}`}
             </span>
           </span>
-          <span className="shrink-0 text-body font-semibold tabular-nums">
+          {/* ml-auto does nothing while it shares a line — flex-1 above has
+              already pushed it to the end — and right-aligns it once wrapped,
+              so the figure stays on the edge the eye looks down. */}
+          <span className="ml-auto shrink-0 text-body font-semibold tabular-nums">
             {formatVnd(a.balance)}&nbsp;₫
           </span>
         </span>
 
         {/* pl-12 = the icon's 36px plus its 12px gap, so the number hangs off
             the same edge as the bank name above it. */}
-        <span className="mt-2 flex items-center gap-2 pl-12">
-          <span className="min-w-0 flex-1 truncate text-footnote tabular-nums tracking-wide">
+        <span className="mt-2 flex flex-wrap items-center gap-2 pl-12">
+          <span className="min-w-[8rem] flex-1 truncate text-footnote tabular-nums tracking-wide">
             <span className="sr-only">Số tài khoản: </span>
             {groupDigits(a.account_number)}
           </span>
